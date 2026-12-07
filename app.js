@@ -1262,19 +1262,102 @@ async function exportPDF() {
 }
 
 /**
- * Open a formatted Print Preview window that shows exactly how
- * the estimate will look on paper.
+ * Open a formatted Print Preview overlay that shows exactly how
+ * the estimate will look on paper. Uses an iframe instead of
+ * window.open() so it works in Tauri's webview without popup
+ * permissions.
  */
 function printPreview() {
   const { html } = buildEstimateHTML();
-  const pw = window.open('', 'estimatePrintPreview', 'width=960,height=720,scrollbars=yes,resizable=yes');
-  if (!pw) {
-    showToast('⚠ Print Preview blocked. Please allow popups for this site, or use the Export button instead.', 'warning');
-    return;
-  }
-  pw.document.write(html);
-  pw.document.close();
-  pw.focus();
+
+  // If an existing preview is open, just focus it
+  const existing = document.getElementById('print-preview-overlay');
+  if (existing) { existing.querySelector('iframe').contentWindow.focus(); return; }
+
+  // Strip the built-in toolbar from the standalone HTML — its buttons
+  // (window.print / window.close) don't work inside an iframe. We provide
+  // our own toolbar on the overlay that calls iframe.contentWindow.print().
+  const contentHtml = html.replace(
+    /<div class="toolbar">[\s\S]*?<\/div>\s*/,
+    ''
+  );
+
+  // ── Overlay backdrop ──
+  const overlay = document.createElement('div');
+  overlay.id = 'print-preview-overlay';
+  overlay.style.cssText = [
+    'position: fixed; top: 0; left: 0; width: 100%; height: 100%;',
+    'z-index: 9999; background: rgba(0,0,0,0.5);',
+    'display: flex; align-items: center; justify-content: center;',
+  ].join('');
+
+  // ── Card ──
+  const card = document.createElement('div');
+  card.style.cssText = [
+    'width: 95%; max-width: 960px; height: 90vh; background: #fff;',
+    'border-radius: 8px; box-shadow: 0 4px 40px rgba(0,0,0,0.3);',
+    'display: flex; flex-direction: column; overflow: hidden;',
+  ].join('');
+
+  // ── Toolbar (our own — buttons actually work from here) ──
+  const toolbar = document.createElement('div');
+  toolbar.style.cssText = [
+    'display: flex; align-items: center; gap: 8px;',
+    'padding: 10px 16px; background: #333;',
+    'border-radius: 8px 8px 0 0;',
+  ].join('');
+
+  const printBtn = document.createElement('button');
+  printBtn.textContent = '🖨 Print / Save as PDF';
+  printBtn.style.cssText = [
+    'padding: 8px 20px; background: #1a73e8; color: #fff;',
+    'border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 13px;',
+  ].join('');
+  printBtn.onclick = () => { iframe.contentWindow.focus(); iframe.contentWindow.print(); };
+
+  const closeBtn = document.createElement('button');
+  closeBtn.textContent = '✕ Close';
+  closeBtn.style.cssText = [
+    'padding: 8px 16px; background: #555; color: #fff;',
+    'border: none; border-radius: 4px; cursor: pointer; font-size: 13px;',
+  ].join('');
+  closeBtn.onclick = () => overlay.remove();
+
+  const hint = document.createElement('span');
+  hint.textContent = 'Press ⌘P (Mac) or Ctrl+P (Windows) to print';
+  hint.style.cssText = 'font-size: 11px; color: #999; margin-left: auto;';
+
+  toolbar.appendChild(printBtn);
+  toolbar.appendChild(closeBtn);
+  toolbar.appendChild(hint);
+
+  // ── Iframe that holds the standalone print HTML ──
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'flex: 1; width: 100%; border: none;';
+
+  card.appendChild(toolbar);
+  card.appendChild(iframe);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+
+  // Write the stripped content into the iframe
+  iframe.contentDocument.open();
+  iframe.contentDocument.write(contentHtml);
+  iframe.contentDocument.close();
+
+  // ── Close on Escape ──
+  const keyHandler = (e) => {
+    if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', keyHandler); }
+  };
+  document.addEventListener('keydown', keyHandler);
+
+  // ── Close on backdrop click ──
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.remove();
+  });
+
+  // ── Focus the iframe so keyboard shortcuts (⌘P) work immediately ──
+  iframe.contentWindow.focus();
 }
 
 /* ════════════════════════════════════════════════════════════════
