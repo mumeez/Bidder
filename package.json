@@ -1,11 +1,12 @@
 {
-  "name": "estimate-engine",
+  "name": "bidder",
   "version": "1.0.0",
-  "description": "> A construction & remodel estimating tool with an animated background, inline calculators, California code search, and Obsidian export.",
+  "description": "A construction & remodel estimating tool with toggleable pricing, inline calculators, California code search, and Obsidian export.",
   "main": "app.js",
   "scripts": {
-    "dev": "python3 -m http.server 8080",
-    "build:dist": "rm -rf dist && mkdir -p dist && cp index.html styles.css app.js tauri-bridge.js dist/ && cp -r data obsidian-template.md screenshot.png dist/ 2>/dev/null; true",
+    "dev": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "test": "node --test tests/*.test.mjs",
+    "build:dist": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('dist',{recursive:true,force:true});fs.mkdirSync('dist',{recursive:true});for(const f of ['index.html','styles.css','records.js','records.css','workspace.js','library.js','library.css','proposal.js','proposal.css','pricing.js','canvas-bg.js','tauri-bridge.js','app.js']){fs.copyFileSync(f,p.join('dist',f));}for(const d of ['data','assets']){if(fs.existsSync(d))fs.cpSync(d,p.join('dist',d),{recursive:true});}\"",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
@@ -14,9 +15,9 @@
     "type": "git",
     "url": "git+https://github.com/mumeez/Estimate-Engine.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": ["construction", "estimating", "bidder", "tauri"],
+  "author": "mumeez",
+  "license": "MIT",
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/mumeez/Estimate-Engine/issues"
@@ -28,7 +29,6 @@
   },
   "dependencies": {
     "@tauri-apps/plugin-dialog": "^2.7.1",
-    "@tauri-apps/plugin-fs": "^2.5.1",
-    "@tauri-apps/plugin-opener": "^2.5.4"
+    "@tauri-apps/plugin-fs": "^2.5.1"
   }
 }

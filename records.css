@@ -1,0 +1,33 @@
+#draft-dialog {
+  width: min(430px, 90vw);
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  padding: 22px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+#draft-dialog::backdrop { background: #050716aa; }
+#draft-dialog h2 { font-size: 17px; }
+#draft-message { color: var(--text-secondary); margin: 14px 0 20px; overflow-wrap: anywhere; }
+#load-estimates summary { cursor:pointer; padding:10px 0; color:var(--text-secondary); }
+#items-table .line-field {
+  width: 7ch;
+  min-width: 56px;
+  appearance: textfield;
+  font: inherit;
+  padding: 5px 3px;
+  text-align:right;
+  border:1px solid transparent;
+  background:transparent;
+}
+#items-table .line-field[data-field="unitPrice"] {width: 9ch;}
+#items-table .line-field::-webkit-inner-spin-button { appearance:none; }
+#items-table .line-field:hover, #items-table .line-field:focus {
+  border-color:var(--border-light); background:var(--bg-surface);
+}
+#items-table .line-field:focus {border-color:var(--accent);}
+#items-table .line-field:invalid {border-color:var(--danger);}
+#items-table .group-row td {background:var(--bg-elevated);color:var(--text-secondary);font-weight:600;}
+#items-table .group-row strong {float:right;}
+#items-table .row-actions button {min-width:26px;padding:4px;}
+#items-table .row-actions svg {display:block;width:14px;height:14px;margin:auto;}

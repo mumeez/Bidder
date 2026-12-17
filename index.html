@@ -1,62 +1,106 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="eldritch">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Estimate Engine — Construction & Remodel</title>
-  <link rel="stylesheet" href="styles.css?v=9" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;"
+  />
+  <title>Bidder — Construction &amp; Remodel Estimating</title>
+  <link id="app-favicon" rel="icon" type="image/png" href="assets/icons/BidderIcon-Lookout-Architect.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="records.css" />
+  <link rel="stylesheet" href="library.css" />
+  <link rel="stylesheet" href="proposal.css" />
 </head>
 <body>
-  <canvas id="bg-canvas"></canvas>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
   <div id="app">
-    <!-- ═══ HEADER ═══ -->
-    <header id="app-header">
-      <div class="header-left">
-        <div class="logo">
-          <span class="logo-icon">◈</span>
-          <h1>Estimate Engine</h1>
+    <!-- ═══ DIVER-STYLE TOP TOOLBAR ═══ -->
+    <header id="app-header" data-tauri-drag-region>
+      <div class="header-left" data-tauri-drag-region>
+        <div class="brand-lockup">
+          <img
+            id="header-app-icon"
+            class="brand-icon"
+            src="assets/icons/BidderIcon-Lookout-Architect.png"
+            alt="Bidder"
+            width="24"
+            height="24"
+          />
+          <span class="brand-name">Bidder</span>
         </div>
-        <span class="tagline">construction &amp; remodel pricing</span>
+        <span class="header-sep" aria-hidden="true">/</span>
+        <span class="project-breadcrumb" id="header-project-name">Untitled Estimate</span>
       </div>
+
+      <div class="header-center">
+        <div class="segmented-control" role="group" aria-label="Estimate mode">
+          <button type="button" class="seg-btn active" id="mode-btn-simple" data-mode="simple">Simple</button>
+          <button type="button" class="seg-btn" id="mode-btn-advanced" data-mode="advanced">Advanced</button>
+        </div>
+
+        <button type="button" class="cmd-trigger" id="btn-command-palette" title="Command Palette (⌘K)">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>Search materials, codes, actions…</span>
+          <kbd>⌘K</kbd>
+        </button>
+      </div>
+
       <div class="header-right">
-        <div class="mode-toggle">
-          <span class="mode-label" id="mode-label">Simple</span>
-          <label class="switch">
-            <input type="checkbox" id="mode-switch" />
-            <span class="slider"></span>
-          </label>
-          <span class="mode-label mode-label-adv">Advanced</span>
-        </div>
-        <div class="theme-picker" title="Switch theme">
-          <button class="theme-dot active" data-theme="default" style="background:#33ff66;" title="Eldritch (default)"></button>
-          <button class="theme-dot" data-theme="rosepine" style="background:#ea9a97;" title="Rosepine"></button>
-          <button class="theme-dot" data-theme="gruvbox" style="background:#d79921;" title="Gruvbox"></button>
-          <button class="theme-dot" data-theme="dracula" style="background:#bd93f9;" title="Dracula"></button>
-          <button class="theme-dot" data-theme="eink" style="background:#689d6a;" title="E-ink Light"></button>
-        </div>
         <div class="header-actions">
-          <button class="btn btn-sm" id="btn-new" title="New Estimate">⟳ New</button>
-          <button class="btn btn-sm" id="btn-save" title="Save Estimate">◈ Save</button>
-          <button class="btn btn-sm" id="btn-load" title="Load Estimate">◈ Load</button>
-          <button class="btn btn-sm btn-accent" id="btn-print-preview" title="See a print preview in a new window">🖨 Preview</button>
-          <button class="btn btn-sm btn-accent" id="btn-export" title="Export as HTML file — save and email it">📄 Export</button>
+          <button type="button" class="btn btn-sm" id="btn-new" title="New Estimate (⌘N)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-save" title="Save Estimate (⌘S)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span>Save</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-load" title="Load Saved Estimate">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Load</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-print-preview" title="Print &amp; PDF Preview (⌘P)">
+            <svg class="icon" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span>Preview</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-export" title="Export Client HTML (⌘⇧E)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Export</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-icon" id="btn-settings" title="Settings (⌘,)">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
         </div>
       </div>
     </header>
 
-    <!-- ═══ MAIN LAYOUT ═══ -->
+    <!-- ═══ MAIN WORKSPACE ═══ -->
     <main id="main-content">
-      <!-- ───── LEFT PANEL: PROJECT INFO & ITEMS ───── -->
+      <!-- ───── LEFT PANEL ───── -->
       <section id="panel-left">
         <!-- Project Info -->
         <div class="card" id="project-card">
           <div class="card-header">
-            <span class="card-icon">◈</span>
-            <h2>Project</h2>
+            <div class="card-title-group">
+              <svg class="icon card-icon" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+              <h2><button type="button" class="disclosure" aria-controls="project-content" aria-expanded="true">Project details</button></h2>
+            </div>
+            <div class="status-pill-wrap">
+              <span class="status-dot" id="status-dot" data-status="estimating"></span>
+              <select id="project-status" aria-label="Project status">
+                <option value="estimating">Estimating</option>
+                <option value="proposal">Proposal Sent</option>
+                <option value="active">Active / In Progress</option>
+                <option value="change">Change Order</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
           </div>
-          <div class="card-body">
+          <div class="card-body" id="project-content">
             <div class="form-row">
               <div class="form-group">
                 <label for="project-name">Project Name</label>
@@ -71,7 +115,6 @@
                 <input type="date" id="estimate-date" />
               </div>
             </div>
-            <!-- Advanced fields -->
             <div class="advanced-fields" id="adv-project-fields">
               <div class="form-row">
                 <div class="form-group">
@@ -85,103 +128,96 @@
               </div>
               <div class="form-row">
                 <div class="form-group form-group-full">
-                  <label for="customer-address">Address</label>
+                  <label for="customer-address">Site Address</label>
                   <input type="text" id="customer-address" placeholder="123 Main St, City, State ZIP" />
                 </div>
               </div>
               <div class="form-row">
                 <div class="form-group form-group-full">
-                  <label for="estimate-notes">Notes</label>
-                  <textarea id="estimate-notes" rows="2" placeholder="Scope notes, exclusions, etc."></textarea>
+                  <label for="estimate-notes">Internal / Code Notes</label>
+                  <textarea id="estimate-notes" rows="2" placeholder="Internal notes, code references, exclusions..."></textarea>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Project Notes (always visible) — moved above Materials list -->
-        <div class="card" id="notes-card">
-          <div class="card-header">
-            <span class="card-icon">◈</span>
-            <h2>Project Notes</h2>
-          </div>
-          <div class="card-body">
-            <textarea id="project-notes" rows="5" placeholder="Scope of work, special conditions, exclusions, notes to client...&#10;&#10;Tip: You can use markdown-like formatting here. This content will be included in the Obsidian export."></textarea>
-            <div class="attachment-area">
-              <div class="attachment-header">
-                <label>Attachments</label>
-                <button type="button" class="btn btn-sm" id="btn-add-attachment">+ Add File</button>
-                <input type="file" id="attachment-input" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" hidden />
-              </div>
-              <div id="attachment-grid">
-                <div class="attachment-empty">No attachments yet</div>
-              </div>
-            </div>
-            <div class="form-row" style="margin-top:6px;">
-              <div class="form-group form-group-full">
-                <label for="project-status">Project Status</label>
-                <select id="project-status">
-                  <option value="estimating">🟡 Estimating</option>
-                  <option value="proposal">🔵 Proposal Sent</option>
-                  <option value="active">🟢 Active / In Progress</option>
-                  <option value="change">🟠 Change Order</option>
-                  <option value="completed">⚪ Completed</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
+        <nav id="workspace-nav" aria-label="Estimate sections">
+          <button type="button" data-page="estimate" aria-current="page">Estimate</button>
+          <button type="button" data-page="scope">Scope &amp; notes</button>
+          <button type="button" data-page="files">Files</button>
+          <button type="button" data-page="changes">Changes</button>
+          <button type="button" data-page="library">Library</button>
+          <button type="button" data-page="proposal">Proposal</button>
+        </nav>
+        <section id="proposal-card" class="card" hidden></section>
+        <section id="library-card" class="card" hidden></section>
 
-        <!-- Add Items -->
+        <!-- Materials & Labor -->
         <div class="card" id="items-card">
           <div class="card-header">
-            <span class="card-icon">✦</span>
-            <h2>Materials &amp; Labor</h2>
+            <div class="card-title-group">
+              <svg class="icon card-icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+              <h2>Materials &amp; Line Items</h2>
+            </div>
+            <div class="item-tools">
+              <span class="badge mono" id="items-count-badge">0 items</span>
+              <button type="button" id="undo-item" class="btn btn-sm" disabled>Undo delete</button>
+              <select id="group-items" aria-label="Group line items">
+                <option value="none">No grouping</option>
+                <option value="room">By room</option>
+                <option value="trade">By trade</option>
+                <option value="category">By category</option>
+              </select>
+            </div>
           </div>
           <div class="card-body">
-            <!-- Add item form -->
             <div class="add-item-form">
               <div class="form-row add-item-row">
                 <div class="form-group form-group-category">
                   <label for="item-category">Category</label>
                   <select id="item-category">
-                    <option value="">Select category...</option>
+                    <option value="">All categories…</option>
                   </select>
                 </div>
                 <div class="form-group form-group-item">
                   <label for="item-search">Material / Item</label>
                   <div class="autocomplete-wrapper">
-                    <input type="text" id="item-search" placeholder="Type to search materials..." autocomplete="off" />
+                    <input type="text" id="item-search" placeholder="Search 230+ materials or type custom…" autocomplete="off" />
                     <div class="autocomplete-results" id="autocomplete-results"></div>
                   </div>
                 </div>
                 <div class="form-group form-group-qty">
                   <label for="item-qty">Qty</label>
-                  <input type="number" id="item-qty" value="1" min="0.5" step="0.5" />
+                  <input type="number" id="item-qty" value="1" min="0" step="0.5" />
                 </div>
                 <div class="form-group form-group-price">
-                  <label for="item-unit-price">Unit Price</label>
+                  <label for="item-unit-price">Unit cost</label>
                   <input type="number" id="item-unit-price" value="0.00" min="0" step="0.01" />
                 </div>
                 <div class="form-group form-group-unit">
                   <label for="item-unit">Unit</label>
                   <input type="text" id="item-unit" value="ea" placeholder="ea" />
                 </div>
+                <div class="form-group form-group-room">
+                  <label for="item-room">Room</label>
+                  <input type="text" id="item-room" placeholder="Optional" />
+                </div>
                 <div class="form-group form-group-add-btn">
                   <label>&nbsp;</label>
                   <div class="add-btn-group">
-                    <button class="btn btn-primary" id="btn-add-item">+ Add</button>
-                    <button class="btn btn-sm" id="btn-cancel-edit" style="display:none;">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="btn-add-item">+ Add</button>
+                    <button type="button" class="btn btn-sm" id="btn-cancel-edit" style="display:none;">Cancel</button>
                   </div>
                 </div>
               </div>
-              <!-- Advanced item fields -->
+
               <div class="advanced-fields" id="adv-item-fields">
                 <div class="form-row">
                   <div class="form-group">
-                    <label for="item-category-labor">Labor Category</label>
+                    <label for="item-category-labor">Trade Category</label>
                     <select id="item-category-labor">
-                      <option value="general">General Labor</option>
+                      <option value="general">General</option>
                       <option value="demolition">Demolition</option>
                       <option value="framing">Framing</option>
                       <option value="drywall">Drywall</option>
@@ -193,69 +229,95 @@
                     </select>
                   </div>
                   <div class="form-group">
-                    <label for="item-markup">Markup %</label>
-                    <input type="number" id="item-markup" value="10" min="0" max="100" step="1" />
+                    <label for="item-markup">Item Markup % (override)</label>
+                    <input type="number" id="item-markup" placeholder="Global" min="0" max="500" step="0.5" />
                   </div>
                   <div class="form-group">
-                    <label for="item-waste">Waste %</label>
-                    <input type="number" id="item-waste" value="10" min="0" max="50" step="1" />
+                    <label for="item-waste">Item Waste % (override)</label>
+                    <input type="number" id="item-waste" placeholder="Global" min="0" max="100" step="0.5" />
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- Items Table -->
             <div class="table-wrapper">
-              <table id="items-table">
+              <table id="items-table" class="hide-markup-col">
                 <thead>
                   <tr>
                     <th class="th-category">Category</th>
                     <th class="th-item">Item</th>
                     <th class="th-qty">Qty</th>
                     <th class="th-unit">Unit</th>
-                    <th class="th-price">Unit Price</th>
+                    <th class="th-price">Unit cost ($)</th>
                     <th class="th-markup">Markup</th>
-                    <th class="th-total">Total</th>
+                    <th class="th-total">Sell total</th>
                     <th class="th-actions"></th>
                   </tr>
                 </thead>
-                <tbody id="items-tbody">
-                  <!-- Rows inserted by JS -->
-                </tbody>
+                <tbody id="items-tbody"></tbody>
               </table>
             </div>
             <div class="table-empty" id="table-empty">
-              <span>No items yet. Select a category and search for materials above.</span>
+              <span>No items yet. Select a category, search materials above, or press <kbd>⌘K</kbd>.</span>
             </div>
           </div>
         </div>
 
-        <!-- Advanced: Subcontractors, Equipment, Permits -->
+        <!-- Project Notes & Attachments -->
+        <div class="card" id="notes-card" hidden>
+          <div class="card-header">
+            <div class="card-title-group">
+              <svg class="icon card-icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              <h2>Scope &amp; Project Notes</h2>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-export-obsidian" title="Export full note to Obsidian Markdown">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              <span>Obsidian</span>
+            </button>
+          </div>
+          <div class="card-body">
+            <label for="project-notes">Included on the client proposal and in Obsidian</label>
+            <textarea id="project-notes" rows="4" placeholder="Scope of work, inclusions, exclusions, client notes (shown on client quote &amp; Obsidian export)..."></textarea>
+          </div>
+        </div>
+
+        <section id="files-card" class="card" hidden>
+          <div class="card-body">
+            <div class="attachment-area">
+              <div class="attachment-header">
+                <label class="micro-label">Attachments</label>
+                <button type="button" class="btn btn-sm" id="btn-add-attachment">+ Add File</button>
+                <input type="file" id="attachment-input" multiple accept="image/png,image/jpeg,image/gif,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" hidden />
+              </div>
+              <div id="attachment-grid">
+                <div class="attachment-empty">No attachments yet</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Advanced: Subcontractors, Equipment, Permits, Crew -->
         <div class="advanced-fields" id="adv-other-costs">
           <div class="card" id="sub-card">
             <div class="card-header">
-              <span class="card-icon">⚒</span>
-              <h2>Subcontractors</h2>
+              <div class="card-title-group">
+                <svg class="icon card-icon" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                <h2>Subcontractors</h2>
+              </div>
+              <label class="switch switch-sm" title="Include subcontractors in estimate">
+                <input type="checkbox" id="toggle-sec-subs" aria-label="Include subcontractors" checked />
+                <span class="slider"></span>
+              </label>
             </div>
-            <div class="card-body">
+            <div class="card-body" id="body-sec-subs">
               <div class="add-item-row add-sub-row">
-                <div class="form-group">
-                  <input type="text" id="sub-name" placeholder="Trade name" />
-                </div>
-                <div class="form-group form-group-qty">
-                  <input type="number" id="sub-cost" value="0" min="0" step="1" placeholder="Cost" />
-                </div>
-                <div class="form-group form-group-qty">
-                  <input type="text" id="sub-license" placeholder="License #" />
-                </div>
-                <div class="form-group form-group-add-btn-sm">
-                  <button class="btn btn-sm btn-primary" id="btn-add-sub">+ Add</button>
-                </div>
+                <div class="form-group"><label for="sub-name">Trade name</label><input type="text" id="sub-name" placeholder="Trade name" /></div>
+                <div class="form-group form-group-qty"><label for="sub-cost">Cost</label><input type="number" id="sub-cost" value="0" min="0" step="1" placeholder="Cost" /></div>
+                <div class="form-group form-group-qty"><label for="sub-license">License number</label><input type="text" id="sub-license" placeholder="License #" /></div>
+                <div class="form-group form-group-add-btn-sm"><button type="button" class="btn btn-sm btn-primary" id="btn-add-sub">+ Add</button></div>
               </div>
               <table id="sub-table">
-                <thead>
-                  <tr><th>Trade</th><th>Cost</th><th>License</th><th></th></tr>
-                </thead>
+                <thead><tr><th>Trade</th><th>Cost</th><th>License</th><th></th></tr></thead>
                 <tbody id="sub-tbody"></tbody>
               </table>
             </div>
@@ -263,25 +325,23 @@
 
           <div class="card" id="equip-card">
             <div class="card-header">
-              <span class="card-icon">▣</span>
-              <h2>Equipment</h2>
+              <div class="card-title-group">
+                <svg class="icon card-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                <h2>Equipment</h2>
+              </div>
+              <label class="switch switch-sm" title="Include equipment in estimate">
+                <input type="checkbox" id="toggle-sec-equip" aria-label="Include equipment" checked />
+                <span class="slider"></span>
+              </label>
             </div>
-            <div class="card-body">
+            <div class="card-body" id="body-sec-equip">
               <div class="add-item-row add-sub-row">
-                <div class="form-group">
-                  <input type="text" id="equip-name" placeholder="Equipment name" />
-                </div>
-                <div class="form-group form-group-qty">
-                  <input type="number" id="equip-cost" value="0" min="0" step="1" placeholder="Cost" />
-                </div>
-                <div class="form-group form-group-add-btn-sm">
-                  <button class="btn btn-sm btn-primary" id="btn-add-equip">+ Add</button>
-                </div>
+                <div class="form-group"><label for="equip-name">Equipment or rental</label><input type="text" id="equip-name" placeholder="Equipment / rental" /></div>
+                <div class="form-group form-group-qty"><label for="equip-cost">Cost</label><input type="number" id="equip-cost" value="0" min="0" step="1" placeholder="Cost" /></div>
+                <div class="form-group form-group-add-btn-sm"><button type="button" class="btn btn-sm btn-primary" id="btn-add-equip">+ Add</button></div>
               </div>
               <table id="equip-table">
-                <thead>
-                  <tr><th>Equipment</th><th>Cost</th><th></th></tr>
-                </thead>
+                <thead><tr><th>Equipment</th><th>Cost</th><th></th></tr></thead>
                 <tbody id="equip-tbody"></tbody>
               </table>
             </div>
@@ -289,44 +349,43 @@
 
           <div class="card" id="permit-card">
             <div class="card-header">
-              <span class="card-icon">◉</span>
-              <h2>Permits &amp; Fees</h2>
+              <div class="card-title-group">
+                <svg class="icon card-icon" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <h2>Permits &amp; Fees</h2>
+              </div>
+              <label class="switch switch-sm" title="Include permits &amp; fees in estimate">
+                <input type="checkbox" id="toggle-sec-permits" aria-label="Include permits" checked />
+                <span class="slider"></span>
+              </label>
             </div>
-            <div class="card-body">
+            <div class="card-body" id="body-sec-permits">
               <div class="add-item-row add-sub-row">
-                <div class="form-group">
-                  <input type="text" id="permit-name" placeholder="Permit / fee" />
-                </div>
-                <div class="form-group form-group-qty">
-                  <input type="number" id="permit-cost" value="0" min="0" step="1" placeholder="Amount" />
-                </div>
-                <div class="form-group form-group-add-btn-sm">
-                  <button class="btn btn-sm btn-primary" id="btn-add-permit">+ Add</button>
-                </div>
+                <div class="form-group"><label for="permit-name">Permit or inspection fee</label><input type="text" id="permit-name" placeholder="Permit / inspection fee" /></div>
+                <div class="form-group form-group-qty"><label for="permit-cost">Amount</label><input type="number" id="permit-cost" value="0" min="0" step="1" placeholder="Amount" /></div>
+                <div class="form-group form-group-add-btn-sm"><button type="button" class="btn btn-sm btn-primary" id="btn-add-permit">+ Add</button></div>
               </div>
               <table id="permit-table">
-                <thead>
-                  <tr><th>Permit / Fee</th><th>Amount</th><th></th></tr>
-                </thead>
+                <thead><tr><th>Permit / Fee</th><th>Amount</th><th></th></tr></thead>
                 <tbody id="permit-tbody"></tbody>
               </table>
             </div>
           </div>
 
-          <!-- Crew & Timeline -->
           <div class="card" id="crew-card">
             <div class="card-header">
-              <span class="card-icon">◈</span>
-              <h2>Crew &amp; Timeline</h2>
+              <div class="card-title-group">
+                <svg class="icon card-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <h2>Crew &amp; Timeline</h2>
+              </div>
             </div>
             <div class="card-body">
               <div class="form-row">
                 <div class="form-group form-group-sm">
-                  <label for="crew-size">Number of Workers</label>
-                  <input type="number" id="crew-size" value="1" min="1" max="50" step="1" />
+                  <label for="crew-size">Workers</label>
+                  <input type="number" id="crew-size" value="1" min="1" max="500" step="1" />
                 </div>
                 <div class="form-group form-group-sm">
-                  <label for="project-duration">Est. Duration (days)</label>
+                  <label for="project-duration">Duration (days)</label>
                   <input type="number" id="project-duration" value="1" min="0.5" step="0.5" />
                 </div>
                 <div class="form-group form-group-sm">
@@ -336,49 +395,66 @@
               </div>
               <div class="form-row">
                 <div class="form-group form-group-full">
-                  <label for="crew-notes">Crew Notes (roles, certifications, etc.)</label>
-                  <input type="text" id="crew-notes" placeholder="e.g. 2 carpenters, 1 laborer, 1 apprentice" />
+                  <label for="crew-notes">Crew Notes</label>
+                  <input type="text" id="crew-notes" placeholder="e.g. 2 carpenters, 1 apprentice" />
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Change Orders -->
-          <div class="card" id="change-card">
+        </div>
+
+        <div class="card" id="change-card" hidden>
             <div class="card-header">
-              <span class="card-icon">⟳</span>
-              <h2>Change Orders</h2>
+              <div class="card-title-group">
+                <svg class="icon card-icon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <h2>Change Orders</h2>
+              </div>
+              <label class="switch switch-sm" title="Include approved change orders in Grand Total">
+                <input type="checkbox" id="toggle-sec-changes" aria-label="Include approved change orders" checked />
+                <span class="slider"></span>
+              </label>
             </div>
-            <div class="card-body">
+            <div class="card-body" id="body-sec-changes">
               <div class="add-item-row add-sub-row">
-                <div class="form-group">
-                  <input type="text" id="change-desc" placeholder="Description of change" />
-                </div>
-                <div class="form-group form-group-qty">
-                  <input type="number" id="change-amount" value="0" min="0" step="1" placeholder="$ Amount" />
-                </div>
-                <div class="form-group form-group-add-btn-sm">
-                  <button class="btn btn-sm btn-primary" id="btn-add-change">+ Add</button>
-                </div>
+                <div class="form-group"><label for="change-desc">Description of change</label><input type="text" id="change-desc" placeholder="Description of change" /></div>
+                <div class="form-group form-group-qty"><label for="change-amount">Amount</label><input type="number" id="change-amount" value="0" min="0" step="1" placeholder="$ Amount" /></div>
+                <div class="form-group form-group-add-btn-sm"><button type="button" class="btn btn-sm btn-primary" id="btn-add-change">+ Add</button></div>
               </div>
               <table id="change-table">
-                <thead>
-                  <tr><th>Description</th><th>Amount</th><th>Status</th><th></th></tr>
-                </thead>
+                <thead><tr><th>Description</th><th>Amount</th><th>Status</th><th></th></tr></thead>
                 <tbody id="change-tbody"></tbody>
               </table>
             </div>
           </div>
-        </div>
       </section>
 
-      <!-- ───── RIGHT PANEL: SUMMARY ───── -->
-      <aside id="panel-right">
+      <!-- ───── RIGHT PANEL: SUMMARY & CALCULATORS ───── -->
+      <aside id="panel-right" aria-label="Estimate summary and tools">
+        <button type="button" id="close-pricing" class="btn btn-sm">Close summary ×</button>
         <div class="card card-summary" id="summary-card">
           <div class="card-header">
-            <span class="card-icon">◈</span>
-            <h2>Estimate Summary</h2>
+            <div class="card-title-group">
+              <svg class="icon card-icon" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              <h2>Estimate Summary</h2>
+            </div>
+            <div class="summary-add-wrap">
+              <button type="button" class="btn btn-sm" id="btn-toggle-fee-menu" title="Toggle or add fee adjustments">+ Fee / Adjust</button>
+              <div class="fee-popover" id="fee-popover" hidden>
+                <div class="popover-title">Toggle Adjustments</div>
+                <label class="popover-check"><input type="checkbox" data-fee-toggle="markup" /> Material Markup %</label>
+                <label class="popover-check"><input type="checkbox" data-fee-toggle="waste" /> Waste Factor %</label>
+                <label class="popover-check"><input type="checkbox" data-fee-toggle="labor" /> Labor Hours</label>
+                <label class="popover-check"><input type="checkbox" data-fee-toggle="overhead" /> Overhead / Burden %</label>
+                <label class="popover-check"><input type="checkbox" data-fee-toggle="profit" /> Profit</label>
+                <label class="popover-check"><input type="checkbox" data-fee-toggle="discount" /> Discount</label>
+                <label class="popover-check"><input type="checkbox" data-fee-toggle="tax" /> Sales Tax</label>
+                <div class="popover-divider"></div>
+                <button type="button" class="btn btn-sm btn-block" id="btn-add-custom-fee">+ Add Custom Fee</button>
+              </div>
+            </div>
           </div>
+
           <div class="card-body">
             <!-- Materials -->
             <div class="summary-section">
@@ -386,22 +462,40 @@
                 <span>Materials Subtotal</span>
                 <span class="summary-value" id="sum-materials">$0.00</span>
               </div>
-              <div class="summary-line summary-line-editable">
-                <span>Material Markup</span>
-                <span class="summary-input-group">
-                  <input type="number" id="markup-percent" value="10" min="0" max="100" step="0.5" class="summary-input" />
-                  <span class="summary-value" id="sum-markup">$0.00</span>
-                </span>
-              </div>
-              <div class="advanced-fields">
-                <div class="summary-line summary-line-editable">
-                  <span>Waste Factor</span>
-                  <span class="summary-input-group">
-                    <input type="number" id="waste-percent" value="10" min="0" max="50" step="0.5" class="summary-input" />
-                    <span class="summary-value" id="sum-waste">$0.00</span>
-                  </span>
+
+              <div class="fee-row" id="row-markup">
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggle-markup" aria-label="Include markup" checked />
+                  <span class="slider"></span>
+                </label>
+                <span class="fee-label">Markup</span>
+                <div class="fee-controls">
+                  <input type="number" id="markup-percent" aria-label="Markup percent" value="10" min="0" max="500" step="0.5" class="summary-input" />
+                  <span class="unit-tag">%</span>
                 </div>
+                <span class="summary-value" id="sum-markup">$0.00</span>
               </div>
+
+              <div class="fee-row" id="row-waste">
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggle-waste" aria-label="Include waste" />
+                  <span class="slider"></span>
+                </label>
+                <span class="fee-label">Waste</span>
+                <div class="fee-controls">
+                  <input type="number" id="waste-percent" aria-label="Waste percent" value="10" min="0" max="100" step="0.5" class="summary-input" />
+                  <span class="unit-tag">%</span>
+                </div>
+                <span class="summary-value" id="sum-waste">$0.00</span>
+              </div>
+
+              <div class="fee-suboption advanced-fields" id="row-per-item-override">
+                <label class="check-inline">
+                  <input type="checkbox" id="toggle-per-item-override" />
+                  <span>Use per-item markup/waste overrides</span>
+                </label>
+              </div>
+
               <div class="summary-line summary-line-total">
                 <span>Total Materials</span>
                 <span class="summary-value" id="sum-materials-total">$0.00</span>
@@ -409,97 +503,128 @@
             </div>
 
             <!-- Labor -->
-            <div class="summary-section">
-              <div class="summary-line summary-line-editable">
-                <span>Labor Hours</span>
-                <span class="summary-input-group">
-                  <input type="number" id="labor-hours" value="0" min="0" step="0.5" class="summary-input" />
-                </span>
-              </div>
-              <div class="summary-line summary-line-editable">
-                <span>Hourly Rate</span>
-                <span class="summary-input-group rate-group">
-                  <input type="range" id="hourly-rate-slider" min="15" max="250" value="75" step="5" />
-                  <span class="rate-value" id="hourly-rate-display">$75</span>
-                </span>
-              </div>
-              <div class="summary-line">
-                <span>Total Labor</span>
+            <div class="summary-section" id="section-labor">
+              <div class="fee-row" id="row-labor">
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggle-labor" aria-label="Include labor" checked />
+                  <span class="slider"></span>
+                </label>
+                <span class="fee-label">Labor</span>
+                <div class="fee-controls">
+                  <input type="number" id="labor-hours" aria-label="Labor hours" value="0" min="0" step="0.5" class="summary-input" />
+                  <span class="unit-tag">hr</span>
+                </div>
                 <span class="summary-value" id="sum-labor">$0.00</span>
               </div>
-            </div>
-
-            <!-- Advanced labor breakdown -->
-            <div class="advanced-fields" id="adv-labor-breakdown">
-              <div class="summary-section">
-                <div class="summary-line summary-sub-header">
-                  <span>Labor Breakdown</span>
-                </div>
-                <div id="labor-breakdown-detail"></div>
-              </div>
-            </div>
-
-            <!-- Advanced costs -->
-            <div class="advanced-fields" id="adv-other-summary">
-              <div class="summary-section">
-                <div class="summary-line">
-                  <span>Subcontractors</span>
-                  <span class="summary-value" id="sum-subcontractors">$0.00</span>
-                </div>
-                <div class="summary-line">
-                  <span>Equipment</span>
-                  <span class="summary-value" id="sum-equipment">$0.00</span>
-                </div>
-                <div class="summary-line">
-                  <span>Permits &amp; Fees</span>
-                  <span class="summary-value" id="sum-permits">$0.00</span>
-                </div>
-              </div>
-              <div class="summary-section">
-                <div class="summary-line summary-line-editable">
-                  <span>Overhead / Burden %</span>
-                  <span class="summary-input-group">
-                    <input type="number" id="overhead-percent" value="0" min="0" max="50" step="0.5" class="summary-input" />
-                    <span class="summary-value" id="sum-overhead">$0.00</span>
-                  </span>
-                </div>
-                <div class="summary-line summary-line-editable">
-                  <span>Profit Margin %</span>
-                  <span class="summary-input-group">
-                    <input type="number" id="profit-percent" value="20" min="0" max="100" step="0.5" class="summary-input" />
-                    <span class="summary-value" id="sum-profit">$0.00</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Discount -->
-            <div class="summary-section">
-              <div class="summary-line summary-line-editable">
-                <span>Discount</span>
-                <span class="summary-input-group">
-                  <input type="number" id="discount-percent" value="0" min="0" max="100" step="0.5" class="summary-input" />
-                  <span class="summary-value" id="sum-discount">$0.00</span>
+              <div class="summary-line summary-line-editable rate-row" id="row-labor-rate">
+                <span class="muted-label">Hourly Rate</span>
+                <span class="summary-input-group rate-group">
+                  <input type="range" id="hourly-rate-slider" aria-label="Hourly rate" min="15" max="250" value="75" step="5" />
+                  <span class="rate-value" id="hourly-rate-display">$75/hr</span>
                 </span>
               </div>
             </div>
 
-            <!-- Tax -->
-            <div class="summary-section">
-              <div class="summary-line summary-line-editable">
-                <span>Tax</span>
-                <span class="summary-input-group">
-                  <label class="toggle-label">
-                    <input type="checkbox" id="tax-toggle" />
-                    <span class="toggle-text" id="tax-toggle-text">Off</span>
-                  </label>
-                  <input type="number" id="tax-percent" value="7" min="0" max="20" step="0.25" class="summary-input" disabled />
-                  <span class="summary-value" id="sum-tax">$0.00</span>
-                </span>
+            <!-- Advanced Sections Summary -->
+            <div class="summary-section" id="adv-other-summary" hidden>
+              <div class="summary-line" id="sum-row-subs">
+                <span>Subcontractors</span>
+                <span class="summary-value" id="sum-subcontractors">$0.00</span>
+              </div>
+              <div class="summary-line" id="sum-row-equip">
+                <span>Equipment</span>
+                <span class="summary-value" id="sum-equipment">$0.00</span>
+              </div>
+              <div class="summary-line" id="sum-row-permits">
+                <span>Permits &amp; Fees</span>
+                <span class="summary-value" id="sum-permits">$0.00</span>
               </div>
             </div>
 
-            <!-- Grand Total -->
+            <!-- Overhead & Profit -->
+            <div class="summary-section" id="section-overhead-profit">
+              <div class="fee-row" id="row-overhead">
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggle-overhead" aria-label="Include overhead" />
+                  <span class="slider"></span>
+                </label>
+                <span class="fee-label">Overhead</span>
+                <div class="fee-controls">
+                  <input type="number" id="overhead-percent" aria-label="Overhead percent" value="10" min="0" max="200" step="0.5" class="summary-input" />
+                  <span class="unit-tag">%</span>
+                </div>
+                <span class="summary-value" id="sum-overhead">$0.00</span>
+              </div>
+
+              <div class="fee-row" id="row-profit">
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggle-profit" aria-label="Include profit" />
+                  <span class="slider"></span>
+                </label>
+                <span class="fee-label">
+                  Profit
+                  <button type="button" class="mini-pill" id="btn-profit-mode" title="Switch between Markup and True Margin">Markup</button>
+                </span>
+                <div class="fee-controls">
+                  <input type="number" id="profit-percent" aria-label="Profit percent" value="20" min="0" max="99.9" step="0.5" class="summary-input" />
+                  <span class="unit-tag">%</span>
+                </div>
+                <span class="summary-value" id="sum-profit">$0.00</span>
+              </div>
+            </div>
+
+            <!-- Custom Fees -->
+            <div class="summary-section" id="section-custom-fees" hidden>
+              <div class="micro-label" style="margin-bottom:4px;">Custom Fees</div>
+              <div id="custom-fees-list"></div>
+            </div>
+
+            <!-- Discount & Tax -->
+            <div class="summary-section">
+              <div class="fee-row" id="row-discount">
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggle-discount" aria-label="Include discount" />
+                  <span class="slider"></span>
+                </label>
+                <span class="fee-label">
+                  Discount
+                  <button type="button" class="mini-pill" id="btn-discount-type" title="Switch between % and $">%</button>
+                </span>
+                <div class="fee-controls">
+                  <input type="number" id="discount-value" aria-label="Discount value" value="0" min="0" step="0.5" class="summary-input" />
+                </div>
+                <span class="summary-value" id="sum-discount">-$0.00</span>
+              </div>
+
+              <div class="fee-row" id="row-tax">
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggle-tax" aria-label="Include tax" />
+                  <span class="slider"></span>
+                </label>
+                <span class="fee-label">
+                  Tax
+                  <select id="tax-applies-to" class="mini-select" aria-label="Tax applies to">
+                    <option value="materials_after_discount">Matls (net)</option>
+                    <option value="materials">Materials</option>
+                    <option value="subtotal">Subtotal</option>
+                  </select>
+                </span>
+                <div class="fee-controls">
+                  <input type="number" id="tax-percent" aria-label="Tax percent" value="7" min="0" max="30" step="0.25" class="summary-input" />
+                  <span class="unit-tag">%</span>
+                </div>
+                <span class="summary-value" id="sum-tax">$0.00</span>
+              </div>
+            </div>
+
+            <!-- Approved Change Orders -->
+            <div class="summary-section" id="sum-row-changes" hidden>
+              <div class="summary-line">
+                <span>Approved Change Orders</span>
+                <span class="summary-value" id="sum-changes">$0.00</span>
+              </div>
+            </div>
+
             <div class="summary-divider"></div>
             <div class="summary-line summary-line-grand">
               <span>Grand Total</span>
@@ -508,191 +633,457 @@
           </div>
         </div>
 
-        <!-- Calculators (inline) -->
+        <!-- Inline Calculators -->
         <div class="card" id="calc-card">
           <div class="card-header">
-            <span class="card-icon">▣</span>
-            <h2>Calculators</h2>
+            <div class="card-title-group">
+              <svg class="icon card-icon" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="8" y1="18" x2="12" y2="18"/><line x1="16" y1="18" x2="16" y2="18.01"/></svg>
+              <h2><button type="button" class="disclosure" aria-controls="calc-content" aria-expanded="false">Calculators</button></h2>
+            </div>
           </div>
-          <div class="card-body">
+          <div class="card-body" id="calc-content" hidden>
             <div class="calc-tabs">
-              <button class="btn btn-sm calc-tab active" data-calc="basic">Calc</button>
-              <button class="btn btn-sm calc-tab" data-calc="drywall">Drywall</button>
-              <button class="btn btn-sm calc-tab" data-calc="concrete">Concrete</button>
-              <button class="btn btn-sm calc-tab" data-calc="lumber">Lumber</button>
-              <button class="btn btn-sm calc-tab" data-calc="paint">Paint</button>
-              <button class="btn btn-sm calc-tab" data-calc="flooring">Flooring</button>
+              <button type="button" class="btn btn-sm calc-tab active" data-calc="basic">Calc</button>
+              <button type="button" class="btn btn-sm calc-tab" data-calc="drywall">Drywall</button>
+              <button type="button" class="btn btn-sm calc-tab" data-calc="concrete">Concrete</button>
+              <button type="button" class="btn btn-sm calc-tab" data-calc="lumber">Lumber</button>
+              <button type="button" class="btn btn-sm calc-tab" data-calc="paint">Paint</button>
+              <button type="button" class="btn btn-sm calc-tab" data-calc="flooring">Flooring</button>
             </div>
 
             <!-- Basic Calculator -->
-            <div class="calc-pane" id="calc-basic">
+            <div class="calc-pane" id="calc-basic" tabindex="0">
               <div class="basic-calc">
                 <div class="basic-calc-display" id="basic-calc-display">0</div>
                 <div class="basic-calc-buttons">
-                  <button class="calc-btn calc-btn-fn" data-action="ac">AC</button>
-                  <button class="calc-btn calc-btn-fn" data-action="c">C</button>
-                  <button class="calc-btn calc-btn-fn" data-action="percent">%</button>
-                  <button class="calc-btn calc-btn-op" data-action="divide">÷</button>
-                  <button class="calc-btn" data-action="7">7</button>
-                  <button class="calc-btn" data-action="8">8</button>
-                  <button class="calc-btn" data-action="9">9</button>
-                  <button class="calc-btn calc-btn-op" data-action="multiply">×</button>
-                  <button class="calc-btn" data-action="4">4</button>
-                  <button class="calc-btn" data-action="5">5</button>
-                  <button class="calc-btn" data-action="6">6</button>
-                  <button class="calc-btn calc-btn-op" data-action="subtract">−</button>
-                  <button class="calc-btn" data-action="1">1</button>
-                  <button class="calc-btn" data-action="2">2</button>
-                  <button class="calc-btn" data-action="3">3</button>
-                  <button class="calc-btn calc-btn-op" data-action="add">+</button>
-                  <button class="calc-btn calc-btn-zero" data-action="0">0</button>
-                  <button class="calc-btn" data-action="decimal">.</button>
-                  <button class="calc-btn calc-btn-neg" data-action="negate">±</button>
-                  <button class="calc-btn calc-btn-eq" data-action="equals">=</button>
+                  <button type="button" class="calc-btn calc-btn-fn" data-action="ac">AC</button>
+                  <button type="button" class="calc-btn calc-btn-fn" data-action="c">C</button>
+                  <button type="button" class="calc-btn calc-btn-fn" data-action="percent">%</button>
+                  <button type="button" class="calc-btn calc-btn-op" data-action="divide">÷</button>
+                  <button type="button" class="calc-btn" data-action="7">7</button>
+                  <button type="button" class="calc-btn" data-action="8">8</button>
+                  <button type="button" class="calc-btn" data-action="9">9</button>
+                  <button type="button" class="calc-btn calc-btn-op" data-action="multiply">×</button>
+                  <button type="button" class="calc-btn" data-action="4">4</button>
+                  <button type="button" class="calc-btn" data-action="5">5</button>
+                  <button type="button" class="calc-btn" data-action="6">6</button>
+                  <button type="button" class="calc-btn calc-btn-op" data-action="subtract">−</button>
+                  <button type="button" class="calc-btn" data-action="1">1</button>
+                  <button type="button" class="calc-btn" data-action="2">2</button>
+                  <button type="button" class="calc-btn" data-action="3">3</button>
+                  <button type="button" class="calc-btn calc-btn-op" data-action="add">+</button>
+                  <button type="button" class="calc-btn calc-btn-zero" data-action="0">0</button>
+                  <button type="button" class="calc-btn" data-action="decimal">.</button>
+                  <button type="button" class="calc-btn calc-btn-neg" data-action="negate">±</button>
+                  <button type="button" class="calc-btn calc-btn-eq" data-action="equals">=</button>
                 </div>
               </div>
             </div>
 
             <!-- Drywall -->
             <div class="calc-pane" id="calc-drywall" style="display:none;">
-              <p class="calc-desc">Calculate how many drywall sheets you need.</p>
+              <p class="calc-desc">Calculate drywall sheets needed.</p>
               <div class="form-row">
-                <div class="form-group"><label>Room Width (ft)</label><input type="number" id="calc-dw-width" value="12" step="0.5" /></div>
-                <div class="form-group"><label>Room Length (ft)</label><input type="number" id="calc-dw-length" value="12" step="0.5" /></div>
-                <div class="form-group"><label>Ceiling Height (ft)</label><input type="number" id="calc-dw-height" value="8" step="0.5" /></div>
+                <div class="form-group"><label>Width (ft)</label><input type="number" id="calc-dw-width" value="12" min="0" step="0.5" /></div>
+                <div class="form-group"><label>Length (ft)</label><input type="number" id="calc-dw-length" value="12" min="0" step="0.5" /></div>
+                <div class="form-group"><label>Height (ft)</label><input type="number" id="calc-dw-height" value="8" min="0" step="0.5" /></div>
               </div>
               <div class="form-row">
-                <div class="form-group form-group-sm"><label>Sheet Size</label><select id="calc-dw-sheet"><option value="32">4x8 (32 sqft)</option><option value="36">4x9 (36 sqft)</option><option value="40">4x10 (40 sqft)</option></select></div>
+                <div class="form-group form-group-sm"><label>Sheet</label><select id="calc-dw-sheet"><option value="32">4x8 (32 sqft)</option><option value="36">4x9 (36 sqft)</option><option value="40">4x10 (40 sqft)</option></select></div>
                 <div class="form-group form-group-sm"><label>Waste %</label><input type="number" id="calc-dw-waste" value="10" min="0" max="50" /></div>
-                <div class="form-group form-group-sm"><label># of Openings</label><input type="number" id="calc-dw-doors" value="2" min="0" /></div>
+                <div class="form-group form-group-sm"><label>Openings</label><input type="number" id="calc-dw-doors" value="2" min="0" /></div>
               </div>
-              <div class="calc-result" id="calc-dw-result">Sheets needed: <strong>0</strong> | Total cost: <strong>$0.00</strong></div>
-              <button class="btn btn-sm btn-accent calc-add-btn" onclick="addCalcResultToEstimate('drywall')">+ Add to Estimate</button>
+              <label class="check-inline" style="margin-bottom:6px;"><input type="checkbox" id="calc-dw-ceiling" checked /> Include ceiling</label>
+              <div class="calc-result" id="calc-dw-result">Sheets needed: <strong>0</strong> | Total: <strong>$0.00</strong></div>
+              <button type="button" class="btn btn-sm btn-primary calc-add-btn" data-calc-add="drywall">+ Add to Estimate</button>
             </div>
 
             <!-- Concrete -->
             <div class="calc-pane" id="calc-concrete" style="display:none;">
-              <p class="calc-desc">Calculate concrete volume in cubic yards.</p>
+              <p class="calc-desc">Calculate concrete volume &amp; 80lb bags.</p>
               <div class="form-row">
-                <div class="form-group"><label>Length (ft)</label><input type="number" id="calc-con-length" value="10" step="0.5" /></div>
-                <div class="form-group"><label>Width (ft)</label><input type="number" id="calc-con-width" value="10" step="0.5" /></div>
-                <div class="form-group"><label>Depth (inches)</label><input type="number" id="calc-con-depth" value="4" step="0.5" /></div>
+                <div class="form-group"><label>Length (ft)</label><input type="number" id="calc-con-length" value="10" min="0" step="0.5" /></div>
+                <div class="form-group"><label>Width (ft)</label><input type="number" id="calc-con-width" value="10" min="0" step="0.5" /></div>
+                <div class="form-group"><label>Depth (in)</label><input type="number" id="calc-con-depth" value="4" min="0" step="0.5" /></div>
               </div>
               <div class="calc-result" id="calc-con-result">Cubic yards: <strong>0</strong> | 80lb bags: <strong>0</strong> | Total: <strong>$0.00</strong></div>
-              <button class="btn btn-sm btn-accent calc-add-btn" onclick="addCalcResultToEstimate('concrete')">+ Add to Estimate</button>
+              <button type="button" class="btn btn-sm btn-primary calc-add-btn" data-calc-add="concrete">+ Add to Estimate</button>
             </div>
 
             <!-- Lumber -->
             <div class="calc-pane" id="calc-lumber" style="display:none;">
-              <p class="calc-desc">Calculate lumber needed for wall framing.</p>
+              <p class="calc-desc">Calculate studs &amp; top/bottom plates.</p>
               <div class="form-row">
-                <div class="form-group"><label>Wall Length (ft)</label><input type="number" id="calc-lum-length" value="20" step="0.5" /></div>
-                <div class="form-group form-group-sm"><label>Stud Spacing</label><select id="calc-lum-spacing"><option value="16">16" OC</option><option value="24">24" OC</option></select></div>
-                <div class="form-group form-group-sm"><label>Number of Walls</label><input type="number" id="calc-lum-walls" value="1" min="1" step="1" /></div>
+                <div class="form-group"><label>Wall Length (ft)</label><input type="number" id="calc-lum-length" value="20" min="0" step="0.5" /></div>
+                <div class="form-group form-group-sm"><label>Spacing</label><select id="calc-lum-spacing"><option value="16">16" OC</option><option value="24">24" OC</option></select></div>
+                <div class="form-group form-group-sm"><label>Walls</label><input type="number" id="calc-lum-walls" value="1" min="0" step="1" /></div>
               </div>
-              <div class="calc-result" id="calc-lum-result">Studs: <strong>0</strong> | Plates: <strong>0</strong> | Total cost: <strong>$0.00</strong></div>
-              <button class="btn btn-sm btn-accent calc-add-btn" onclick="addCalcResultToEstimate('lumber')">+ Add to Estimate</button>
+              <div class="calc-result" id="calc-lum-result">Studs: <strong>0</strong> | Plates: <strong>0</strong> | Total: <strong>$0.00</strong></div>
+              <button type="button" class="btn btn-sm btn-primary calc-add-btn" data-calc-add="lumber">+ Add to Estimate</button>
             </div>
 
             <!-- Paint -->
             <div class="calc-pane" id="calc-paint" style="display:none;">
-              <p class="calc-desc">Calculate how much paint you need.</p>
+              <p class="calc-desc">Calculate interior paint gallons needed.</p>
               <div class="form-row">
-                <div class="form-group"><label>Room Width (ft)</label><input type="number" id="calc-pt-width" value="12" step="0.5" /></div>
-                <div class="form-group"><label>Room Length (ft)</label><input type="number" id="calc-pt-length" value="12" step="0.5" /></div>
-                <div class="form-group"><label>Ceiling Height (ft)</label><input type="number" id="calc-pt-height" value="8" step="0.5" /></div>
+                <div class="form-group"><label>Width (ft)</label><input type="number" id="calc-pt-width" value="12" min="0" step="0.5" /></div>
+                <div class="form-group"><label>Length (ft)</label><input type="number" id="calc-pt-length" value="12" min="0" step="0.5" /></div>
+                <div class="form-group"><label>Height (ft)</label><input type="number" id="calc-pt-height" value="8" min="0" step="0.5" /></div>
               </div>
               <div class="form-row">
-                <div class="form-group form-group-sm"><label># of Windows</label><input type="number" id="calc-pt-windows" value="2" min="0" /></div>
-                <div class="form-group form-group-sm"><label># of Doors</label><input type="number" id="calc-pt-doors" value="1" min="0" /></div>
-                <div class="form-group form-group-sm"><label># of Coats</label><select id="calc-pt-coats"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></div>
+                <div class="form-group form-group-sm"><label>Windows</label><input type="number" id="calc-pt-windows" value="2" min="0" /></div>
+                <div class="form-group form-group-sm"><label>Doors</label><input type="number" id="calc-pt-doors" value="1" min="0" /></div>
+                <div class="form-group form-group-sm"><label>Coats</label><select id="calc-pt-coats"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></div>
               </div>
-              <div class="calc-result" id="calc-pt-result">Gallons needed: <strong>0</strong> | Total cost: <strong>$0.00</strong></div>
-              <button class="btn btn-sm btn-accent calc-add-btn" onclick="addCalcResultToEstimate('paint')">+ Add to Estimate</button>
+              <label class="check-inline" style="margin-bottom:6px;"><input type="checkbox" id="calc-pt-ceiling" checked /> Include ceiling</label>
+              <div class="calc-result" id="calc-pt-result">Gallons needed: <strong>0</strong> | Total: <strong>$0.00</strong></div>
+              <button type="button" class="btn btn-sm btn-primary calc-add-btn" data-calc-add="paint">+ Add to Estimate</button>
             </div>
 
             <!-- Flooring -->
             <div class="calc-pane" id="calc-flooring" style="display:none;">
-              <p class="calc-desc">Calculate flooring material needed.</p>
+              <p class="calc-desc">Calculate flooring area &amp; material cost.</p>
               <div class="form-row">
-                <div class="form-group"><label>Room Width (ft)</label><input type="number" id="calc-fl-width" value="12" step="0.5" /></div>
-                <div class="form-group"><label>Room Length (ft)</label><input type="number" id="calc-fl-length" value="14" step="0.5" /></div>
+                <div class="form-group"><label>Width (ft)</label><input type="number" id="calc-fl-width" value="12" min="0" step="0.5" /></div>
+                <div class="form-group"><label>Length (ft)</label><input type="number" id="calc-fl-length" value="14" min="0" step="0.5" /></div>
                 <div class="form-group form-group-sm"><label>Waste %</label><input type="number" id="calc-fl-waste" value="10" min="0" max="50" /></div>
               </div>
               <div class="form-row">
-                <div class="form-group form-group-sm"><label>Material Price/sqft</label><input type="number" id="calc-fl-price" value="3.99" step="0.01" /></div>
-                <div class="form-group form-group-sm"><label>Material Name</label><input type="text" id="calc-fl-name" value="Flooring Material" /></div>
+                <div class="form-group form-group-sm"><label>Price / sqft</label><input type="number" id="calc-fl-price" value="3.99" min="0" step="0.01" /></div>
+                <div class="form-group"><label>Material Name</label><input type="text" id="calc-fl-name" value="Flooring Material" /></div>
               </div>
-              <div class="calc-result" id="calc-fl-result">Total sq ft: <strong>0</strong> | Material cost: <strong>$0.00</strong></div>
-              <button class="btn btn-sm btn-accent calc-add-btn" onclick="addCalcResultToEstimate('flooring')">+ Add to Estimate</button>
+              <div class="calc-result" id="calc-fl-result">Total sq ft: <strong>0</strong> | Total: <strong>$0.00</strong></div>
+              <button type="button" class="btn btn-sm btn-primary calc-add-btn" data-calc-add="flooring">+ Add to Estimate</button>
             </div>
           </div>
         </div>
-
-        <!-- Quick actions -->
-        <div class="card" id="actions-card">
-          <div class="card-body actions-body">
-            <button class="btn btn-primary btn-block" id="btn-save-quick">◈ Save Estimate</button>
-            <button class="btn btn-block btn-accent" id="btn-export-quick">📄 Export to File</button>
-            <button class="btn btn-block btn-accent" id="btn-export-obsidian">◉ Export to Obsidian</button>
-            <button class="btn btn-block" id="btn-reset">⟳ New Estimate</button>
+        <!-- California Building Code Search -->
+        <div class="card" id="codes-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <svg class="icon card-icon" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <h2><button type="button" class="disclosure" aria-controls="codes-content" aria-expanded="false">California code reference</button></h2>
+            </div>
+            <span class="badge mono" id="code-refs-badge">0 attached</span>
+          </div>
+          <div class="card-body" id="codes-content" hidden>
+            <div class="form-row">
+              <div class="form-group">
+                <input type="text" id="code-search-input" aria-label="Code search" placeholder="Search 78 CA code refs (CRC, CBC, CEC, CALGreen, plumbing, stairs…)" autocomplete="off" />
+              </div>
+            </div>
+            <div id="code-search-results" class="code-results-list"></div>
+            <div id="attached-codes-list" class="attached-codes"></div>
           </div>
         </div>
       </aside>
     </main>
 
+    <!-- ═══ DIVER-STYLE BOTTOM STATUS BAR ═══ -->
+    <footer id="status-bar">
+      <div class="status-left">
+        <span id="sb-items">0 items</span>
+        <span class="sb-sep">·</span>
+        <span id="sb-labor">0h labor</span>
+        <span class="sb-sep">·</span>
+        <span id="sb-mode">Simple</span>
+      </div>
+      <div class="status-right">
+        <span id="sb-saved" role="status">Unsaved draft</span>
+        <span class="sb-sep">·</span>
+        <button type="button" id="open-pricing" aria-controls="panel-right" title="View estimate summary and tools"><span id="sb-total">Total $0.00</span> ↑</button>
+      </div>
+    </footer>
+
     <!-- ═══ MODAL OVERLAY ═══ -->
     <div id="modal-overlay" class="modal-hidden">
-      <div class="modal" id="save-modal">
+      <!-- Save Modal -->
+      <div class="modal" id="save-modal" style="display:none;">
         <div class="modal-header">
-          <h3>◈ Save Estimate</h3>
-          <button class="modal-close" id="modal-close">&times;</button>
+          <h3>Save Estimate</h3>
+          <button type="button" class="modal-close" data-close-modal="save">&times;</button>
         </div>
         <div class="modal-body">
           <div class="form-group">
             <label for="save-name">Estimate Name</label>
-            <input type="text" id="save-name" placeholder="e.g. Kitchen Remodel - Smith" />
+            <input type="text" id="save-name" placeholder="e.g. Kitchen Remodel — Smith" />
           </div>
-          <div class="save-list" id="save-list">
-            <h4>Saved Estimates</h4>
+          <div class="save-list">
+            <h4 class="micro-label">Saved Estimates</h4>
             <div id="saved-estimates"></div>
           </div>
           <div class="file-backup-row">
-            <button class="btn btn-sm" id="btn-export-saves" title="Download all estimates as a .json file">💾 Save All to File</button>
-            <span class="file-backup-hint">Backup all estimates as a .json file</span>
+            <button type="button" class="btn btn-sm" id="btn-export-saves">Backup All (.json)</button>
+            <span class="file-backup-hint">Download all saved estimates as a JSON backup</span>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn" id="modal-cancel">Cancel</button>
-          <button class="btn btn-primary" id="modal-save-confirm">Save</button>
+          <button type="button" class="btn" data-close-modal="save">Cancel</button>
+          <button type="button" class="btn" id="modal-save-as-new" style="display:none;">Save as New</button>
+          <button type="button" class="btn btn-primary" id="modal-save-confirm">Save</button>
         </div>
       </div>
-      <div class="modal" id="load-modal">
+
+      <!-- Load Modal -->
+      <div class="modal" id="load-modal" style="display:none;">
         <div class="modal-header">
-          <h3>◈ Load Estimate</h3>
-          <button class="modal-close" id="load-modal-close">&times;</button>
+          <h3>Load Estimate</h3>
+          <button type="button" class="modal-close" data-close-modal="load">&times;</button>
         </div>
         <div class="modal-body">
-          <div class="save-list" id="load-list">
+          <div class="save-list">
             <div id="load-estimates"></div>
           </div>
           <div class="file-backup-row">
-            <button class="btn btn-sm" id="btn-import-saves" title="Import estimates from a .json backup file">📂 Load from File</button>
-            <span class="file-backup-hint">Import estimates from a .json backup file</span>
+            <button type="button" class="btn btn-sm" id="btn-import-saves">Import Backup (.json)</button>
+            <span class="file-backup-hint">Restore estimates from a JSON backup file</span>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn" id="load-modal-cancel">Cancel</button>
+          <button type="button" class="btn" data-close-modal="load">Cancel</button>
         </div>
       </div>
-      <!-- Calculators Modal is now an inline card in the right panel -->
+
+      <!-- Custom Fee Modal -->
+      <div class="modal modal-sm" id="custom-fee-modal" style="display:none;">
+        <div class="modal-header">
+          <h3>Add Custom Fee</h3>
+          <button type="button" class="modal-close" data-close-modal="custom-fee">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="cf-label">Fee Name</label>
+            <input type="text" id="cf-label" placeholder="e.g. Dumpster Rental, Delivery, Contingency" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cf-type">Type</label>
+              <select id="cf-type">
+                <option value="fixed">Fixed ($)</option>
+                <option value="percent">Percentage (%)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cf-value">Amount</label>
+              <input type="number" id="cf-value" value="0" min="0" step="0.5" />
+            </div>
+          </div>
+          <div class="form-group" id="cf-applies-wrap" style="display:none;">
+            <label for="cf-applies">Applies To</label>
+            <select id="cf-applies">
+              <option value="subtotal">Estimate Subtotal</option>
+              <option value="direct">Direct Costs</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" data-close-modal="custom-fee">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-save-custom-fee">Add Fee</button>
+        </div>
+      </div>
+
+      <!-- Print Preview Modal (Sandboxed iframe) -->
+      <div class="modal modal-preview" id="preview-modal" style="display:none;">
+        <div class="modal-header">
+          <h3>Preview</h3>
+          <div class="preview-header-controls">
+            <select id="preview-audience" aria-label="Document audience">
+              <option value="client">Client proposal</option>
+              <option value="internal">Internal worksheet · private</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="btn-preview-export">Export client HTML</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-preview-print">Print / Save PDF</button>
+            <button type="button" class="modal-close" data-close-modal="preview">&times;</button>
+          </div>
+        </div>
+        <div class="preview-body">
+          <iframe id="preview-iframe" sandbox="allow-modals allow-same-origin" title="Estimate Preview"></iframe>
+        </div>
+      </div>
+
+      <!-- 2-Pane Diver/Seeker-Style Settings Modal (⌘,) -->
+      <div class="modal modal-settings" id="settings-modal" style="display:none;">
+        <aside class="settings-sidebar">
+          <div class="settings-brand">
+            <img id="settings-sidebar-icon" src="assets/icons/BidderIcon-Lookout-Architect.png" alt="Bidder" width="26" height="26" />
+            <div>
+              <div class="settings-title">Bidder</div>
+              <div class="settings-subtitle">Settings</div>
+            </div>
+          </div>
+          <nav class="settings-nav">
+            <button type="button" class="settings-nav-item active" data-settings-tab="general">General</button>
+            <button type="button" class="settings-nav-item" data-settings-tab="themes">Themes &amp; Canvas</button>
+            <button type="button" class="settings-nav-item" data-settings-tab="icon">App Icon</button>
+            <button type="button" class="settings-nav-item" data-settings-tab="keybinds">Keybinds &amp; Data</button>
+          </nav>
+          <button type="button" class="btn btn-primary btn-block" id="btn-settings-done">Done</button>
+        </aside>
+
+        <div class="settings-content">
+          <!-- Tab: General -->
+          <section class="settings-pane active" id="settings-pane-general">
+            <h3 class="settings-pane-title">General &amp; Defaults</h3>
+            <div class="settings-card">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Default Hourly Rate ($/hr)</div>
+                  <div class="settings-desc">Used when creating a new estimate</div>
+                </div>
+                <input type="number" id="set-default-rate" min="0" max="1000" step="5" class="settings-input" />
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Default Markup (%)</div>
+                  <div class="settings-desc">Initial material markup percentage</div>
+                </div>
+                <input type="number" id="set-default-markup" min="0" max="500" step="0.5" class="settings-input" />
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Default Waste (%)</div>
+                  <div class="settings-desc">Pre-filled when Waste Factor is toggled on</div>
+                </div>
+                <input type="number" id="set-default-waste" min="0" max="100" step="0.5" class="settings-input" />
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Default Sales Tax (%)</div>
+                  <div class="settings-desc">Pre-filled when Tax is toggled on</div>
+                </div>
+                <input type="number" id="set-default-tax" min="0" max="30" step="0.25" class="settings-input" />
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Default Profit (%)</div>
+                  <div class="settings-desc">Pre-filled when Profit is toggled on</div>
+                </div>
+                <input type="number" id="set-default-profit" min="0" max="99.9" step="0.5" class="settings-input" />
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-row settings-row-col">
+                <div class="settings-label">Company Header (for Client Quotes)</div>
+                <div class="form-row" style="margin-top:8px;">
+                  <div class="form-group"><input type="text" id="set-company-name" placeholder="Company / Contractor Name" /></div>
+                  <div class="form-group"><input type="text" id="set-company-phone" placeholder="Phone" /></div>
+                  <div class="form-group"><input type="email" id="set-company-email" placeholder="Email" /></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Tab: Themes & Canvas -->
+          <section class="settings-pane" id="settings-pane-themes">
+            <h3 class="settings-pane-title">Themes &amp; Background Canvas</h3>
+            <div class="micro-label" style="margin-bottom:8px;">DARK THEMES</div>
+            <div class="theme-swatch-grid" id="theme-grid-dark"></div>
+            <div class="micro-label" style="margin:14px 0 8px;">LIGHT THEMES</div>
+            <div class="theme-swatch-grid" id="theme-grid-light"></div>
+
+            <div class="settings-card" style="margin-top:16px;">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Background Graphics</div>
+                  <div class="settings-desc">Each theme renders its own low-contrast architectural canvas</div>
+                </div>
+                <select id="set-canvas-mode" class="settings-select">
+                  <option value="subtle">Subtle (Animated)</option>
+                  <option value="static">Static Frame</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <!-- Tab: App Icon -->
+          <section class="settings-pane" id="settings-pane-icon">
+            <h3 class="settings-pane-title">Lookout App Icon</h3>
+            <p class="settings-desc" style="margin-bottom:12px;">Choose a mascot for the toolbar, browser tab and Mac Dock while Bidder is running.</p>
+            <div class="icon-picker-grid" id="icon-picker-grid">
+              <button type="button" class="icon-option active" data-icon-id="architect">
+                <img src="assets/icons/BidderIcon-Lookout-Architect.png" alt="Lookout Architect" width="72" height="72" />
+                <span class="icon-option-name">Lookout · Architect</span>
+                <span class="icon-option-desc">Glasses &amp; drafting pencil</span>
+              </button>
+              <button type="button" class="icon-option" data-icon-id="craftsman">
+                <img src="assets/icons/BidderIcon-Lookout-Craftsman.png" alt="Lookout Craftsman" width="72" height="72" />
+                <span class="icon-option-name">Lookout · Craftsman</span>
+                <span class="icon-option-desc">Set square &amp; pencil</span>
+              </button>
+              <button type="button" class="icon-option" data-icon-id="foreman">
+                <img src="assets/icons/BidderIcon-Lookout-Foreman.png" alt="Lookout Foreman" width="72" height="72" />
+                <span class="icon-option-name">Lookout · Foreman</span>
+                <span class="icon-option-desc">Hard hat &amp; tape measure</span>
+              </button>
+              <button type="button" class="icon-option" data-icon-id="draftsman">
+                <img src="assets/icons/BidderIcon-Lookout-Draftsman.png" alt="Lookout Draftsman" width="72" height="72" />
+                <span class="icon-option-name">Lookout · Draftsman</span>
+                <span class="icon-option-desc">Emerald visor &amp; caliper</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Tab: Keybinds & Data -->
+          <section class="settings-pane" id="settings-pane-keybinds">
+            <h3 class="settings-pane-title">Keyboard Shortcuts &amp; Data</h3>
+            <div class="settings-card">
+              <div class="keybind-row"><span>Command Palette</span><kbd>⌘K</kbd></div>
+              <div class="keybind-row"><span>Settings</span><kbd>⌘,</kbd></div>
+              <div class="keybind-row"><span>Save Estimate</span><kbd>⌘S</kbd></div>
+              <div class="keybind-row"><span>New Estimate</span><kbd>⌘N</kbd></div>
+              <div class="keybind-row"><span>Print / PDF Preview</span><kbd>⌘P</kbd></div>
+              <div class="keybind-row"><span>Export Client HTML</span><kbd>⌘⇧E</kbd></div>
+            </div>
+            <div class="settings-card" style="margin-top:12px;">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Backup &amp; Restore</div>
+                  <div class="settings-desc">Export all saved estimates to JSON or restore from a file</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn-sm" id="btn-settings-backup">Backup (.json)</button>
+                  <button type="button" class="btn btn-sm" id="btn-settings-restore">Restore (.json)</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ⌘K Command Palette -->
+      <div class="modal modal-palette" id="palette-modal" style="display:none;">
+        <div class="palette-input-wrap">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="text" id="palette-input" placeholder="Type a material, California code, theme, or command…" autocomplete="off" />
+          <kbd>ESC</kbd>
+        </div>
+        <div class="palette-results" id="palette-results"></div>
+      </div>
     </div>
 
-    <!-- Hidden file input for importing saves -->
-    <input type="file" id="file-input-saves" accept=".json" style="display:none" />
+    <input type="file" id="file-input-saves" accept=".json" hidden />
   </div>
 
-  <script src="tauri-bridge.js?v=2"></script>
-  <script src="app.js?v=10"></script>
+  <script src="proposal.js"></script>
+  <script src="pricing.js"></script>
+  <script src="records.js"></script>
+  <script src="workspace.js"></script>
+  <script src="library.js"></script>
+  <script src="canvas-bg.js"></script>
+  <script src="tauri-bridge.js"></script>
+  <script src="app.js"></script>
+  <dialog id="draft-dialog" aria-labelledby="draft-heading">
+    <form method="dialog">
+      <h2 id="draft-heading">Save your changes?</h2>
+      <p id="draft-message"></p>
+      <div class="row-actions">
+        <button class="btn" value="cancel" autofocus>Cancel</button>
+        <button class="btn btn-danger-ghost" value="discard">Discard</button>
+        <button class="btn btn-primary" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

@@ -1,22 +1,38 @@
-/// Save a string to a file (for Obsidian export or JSON backup)
+#[cfg(target_os = "macos")]
 #[tauri::command]
-fn write_file(path: String, contents: String) -> Result<(), String> {
-    std::fs::write(&path, &contents).map_err(|e| format!("Failed to write file: {}", e))
-}
+fn set_dock_icon(app: tauri::AppHandle, icon: String) -> Result<(), String> {
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
 
-/// Read a file as a string (for loading JSON backup)
-#[tauri::command]
-fn read_file(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| format!("Failed to read file: {}", e))
+    let name = match icon.as_str() {
+        "architect" => "Architect",
+        "craftsman" => "Craftsman",
+        "foreman" => "Foreman",
+        "draftsman" => "Draftsman",
+        _ => return Err("Unknown mascot".into()),
+    };
+    let asset = app
+        .asset_resolver()
+        .get(format!("assets/icons/BidderIcon-Lookout-{name}.png"))
+        .ok_or("Missing mascot artwork")?;
+    let main = MainThreadMarker::new().ok_or("Dock changes require the main thread")?;
+    let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(asset.bytes()))
+        .ok_or("Invalid mascot image")?;
+    let application = NSApplication::sharedApplication(main);
+    // SAFETY: AppKit requires a non-null image on the main thread.
+    unsafe { application.setApplicationIconImage(Some(&image)) };
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.invoke_handler(tauri::generate_handler![set_dock_icon]);
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![write_file, read_file])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

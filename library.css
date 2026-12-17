@@ -1,0 +1,38 @@
+#lib-kind { width: auto; min-width: 145px; }
+#lib-form, .lib-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+#lib-form {
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+  margin-bottom: 14px;
+}
+#lib-form fieldset {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-height: 205px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+#lib-form fieldset label, #library-card small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#lib-form fieldset label { padding-block: 3px; cursor: pointer; }
+#lib-form small { flex: 1 1 100%; }
+#lib-list { margin-top: 12px; color: var(--text-secondary); font-size: 13px; }
+.lib-entry { padding-block: 12px; border-bottom: 1px solid var(--border); }
+.lib-entry:last-child { border: none; }
+.lib-entry [aria-pressed="true"] { color: var(--accent); }
+.lib-name { flex: 1 1 190px; overflow-wrap: anywhere; color: var(--text-primary); }
+.lib-name summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+.lib-entry input[type="number"] { width: 72px; }

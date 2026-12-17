@@ -1,23 +1,26 @@
 {
-  "productName": "Estimate Engine",
+  "productName": "Bidder",
   "version": "1.0.0",
-  "identifier": "com.mumeez.estimate-engine",
+  "identifier": "com.mumeez.bidder",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:8080",
-    "beforeDevCommand": "",
+    "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build:dist"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Estimate Engine",
+        "title": "Bidder",
         "width": 1400,
         "height": 900,
         "minWidth": 900,
         "minHeight": 600,
         "resizable": true,
         "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
         "fullscreen": false,
         "center": true
       }
@@ -38,6 +41,6 @@
     ],
     "category": "Productivity",
     "shortDescription": "Construction & remodel estimating tool",
-    "longDescription": "A full-featured construction estimating tool with materials database, inline calculators, California code search, and Obsidian export."
+    "longDescription": "Bidder is a calm, offline-first construction & remodel estimating app with toggleable pricing, inline trade calculators, California building code search, and Obsidian export."
   }
 }

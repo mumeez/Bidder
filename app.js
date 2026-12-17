@@ -1,2453 +1,2308 @@
 /* ════════════════════════════════════════════════════════════════
-   ELDRITCH ESTIMATOR — Application Engine
+   Bidder — Application Controller
    ════════════════════════════════════════════════════════════════ */
 
-/* ─── State ─── */
-let state = {
-  id: null,
-  projectName: '',
-  customerName: '',
-  customerEmail: '',
-  customerPhone: '',
-  customerAddress: '',
-  date: new Date().toISOString().slice(0, 10),
-  notes: '',
-  items: [],
-  subcontractors: [],
-  equipment: [],
-  permits: [],
-  markupPercent: 10,
-  wastePercent: 10,
-  laborHours: 0,
-  hourlyRate: 75,
-  overheadPercent: 0,
-  profitPercent: 20,
-  discountPercent: 0,
-  taxEnabled: false,
-  taxPercent: 7,
-  advancedMode: false,
-  attachments: [],       // [{id, name, type, data, size}, ...]
-};
-
-let materials = {};       // { category: [{name, price, unit}, ...] }
-let materialsFlat = [];   // [{name, price, unit, category}, ...]
-let caCodes = [];         // CA building codes
-let idCounter = 0;
-let editingItemId = null;  // When set, the add form is in "edit" mode
-
-/* ─── DOM References ─── */
-const $ = (sel) => document.querySelector(sel);
-const $$ = (sel) => document.querySelectorAll(sel);
-
-const dom = {};
-
-/* ─── Startup guard — ensure init runs even if DOMContentLoaded already fired ─── */
-let _appStarted = false;
-async function safeInit() {
-  if (_appStarted) return;
-  _appStarted = true;
-  try {
-    await init();
-  } catch (e) {
-    console.error('Init error:', e);
-    showToast('✖ Error: ' + e.message, 'danger');
-  }
-}
-
-function cacheDom() {
-  dom.projectName = $('#project-name');
-  dom.customerName = $('#customer-name');
-  dom.customerEmail = $('#customer-email');
-  dom.customerPhone = $('#customer-phone');
-  dom.customerAddress = $('#customer-address');
-  dom.estimateDate = $('#estimate-date');
-  dom.estimateNotes = $('#estimate-notes');
-  dom.modeSwitch = $('#mode-switch');
-  dom.modeLabel = $('#mode-label');
-  dom.itemCategory = $('#item-category');
-  dom.itemSearch = $('#item-search');
-  dom.itemQty = $('#item-qty');
-  dom.itemUnitPrice = $('#item-unit-price');
-  dom.itemUnit = $('#item-unit');
-  dom.itemMarkup = $('#item-markup');
-  dom.itemWaste = $('#item-waste');
-  dom.itemLaborCat = $('#item-category-labor');
-  dom.btnAddItem = $('#btn-add-item');
-  dom.itemsTbody = $('#items-tbody');
-  dom.tableEmpty = $('#table-empty');
-  dom.autocompleteResults = $('#autocomplete-results');
-  dom.sumMaterials = $('#sum-materials');
-  dom.sumMarkup = $('#sum-markup');
-  dom.sumWaste = $('#sum-waste');
-  dom.sumMaterialsTotal = $('#sum-materials-total');
-  dom.sumLabor = $('#sum-labor');
-  dom.sumLaborBreakdown = $('#labor-breakdown-detail');
-  dom.sumSubcontractors = $('#sum-subcontractors');
-  dom.sumEquipment = $('#sum-equipment');
-  dom.sumPermits = $('#sum-permits');
-  dom.sumOverhead = $('#sum-overhead');
-  dom.sumProfit = $('#sum-profit');
-  dom.sumDiscount = $('#sum-discount');
-  dom.sumTax = $('#sum-tax');
-  dom.sumGrand = $('#sum-grand');
-  dom.markupPercent = $('#markup-percent');
-  dom.wastePercent = $('#waste-percent');
-  dom.laborHours = $('#labor-hours');
-  dom.hourlyRateSlider = $('#hourly-rate-slider');
-  dom.hourlyRateDisplay = $('#hourly-rate-display');
-  dom.overheadPercent = $('#overhead-percent');
-  dom.profitPercent = $('#profit-percent');
-  dom.discountPercent = $('#discount-percent');
-  dom.taxToggle = $('#tax-toggle');
-  dom.taxPercent = $('#tax-percent');
-  dom.taxToggleText = $('#tax-toggle-text');
-  dom.subName = $('#sub-name');
-  dom.subCost = $('#sub-cost');
-  dom.subLicense = $('#sub-license');
-  dom.btnAddSub = $('#btn-add-sub');
-  dom.subTbody = $('#sub-tbody');
-  dom.equipName = $('#equip-name');
-  dom.equipCost = $('#equip-cost');
-  dom.btnAddEquip = $('#btn-add-equip');
-  dom.equipTbody = $('#equip-tbody');
-  dom.permitName = $('#permit-name');
-  dom.permitCost = $('#permit-cost');
-  dom.btnAddPermit = $('#btn-add-permit');
-  dom.permitTbody = $('#permit-tbody');
-  dom.btnNew = $('#btn-new');
-  dom.btnSave = $('#btn-save');
-  dom.btnLoad = $('#btn-load');
-  dom.btnExport = $('#btn-export');
-  dom.btnPrintPreview = $('#btn-print-preview');
-  dom.btnSaveQuick = $('#btn-save-quick');
-  dom.btnExportQuick = $('#btn-export-quick');
-  dom.btnReset = $('#btn-reset');
-  dom.modalOverlay = $('#modal-overlay');
-  dom.saveModal = $('#save-modal');
-  dom.loadModal = $('#load-modal');
-  dom.saveName = $('#save-name');
-  dom.savedEstimates = $('#saved-estimates');
-  dom.loadEstimates = $('#load-estimates');
-  dom.modalClose = $('#modal-close');
-  dom.modalCancel = $('#modal-cancel');
-  dom.modalSaveConfirm = $('#modal-save-confirm');
-  dom.loadModalClose = $('#load-modal-close');
-  dom.loadModalCancel = $('#load-modal-cancel');
-  dom.advProjectFields = $('#adv-project-fields');
-  dom.advItemFields = $('#adv-item-fields');
-  dom.advOtherCosts = $('#adv-other-costs');
-  dom.advLaborBreakdown = $('#adv-labor-breakdown');
-  dom.advOtherSummary = $('#adv-other-summary');
-
-  // Code search elements
-  dom.codeSearchQuery = $('#code-search-query');
-  dom.codeResults = $('#code-results');
-  dom.codeSection = $('#code-section');
-
-  // New features
-  dom.projectNotes = $('#project-notes');
-  dom.projectStatus = $('#project-status');
-  dom.crewSize = $('#crew-size');
-  dom.projectDuration = $('#project-duration');
-  dom.projectStart = $('#project-start');
-  dom.crewNotes = $('#crew-notes');
-  dom.changeDesc = $('#change-desc');
-  dom.changeAmount = $('#change-amount');
-  dom.btnAddChange = $('#btn-add-change');
-  dom.changeTbody = $('#change-tbody');
-  dom.btnExportObsidian = $('#btn-export-obsidian');
-  dom.btnExportSaves = $('#btn-export-saves');
-  dom.btnImportSaves = $('#btn-import-saves');
-  dom.fileInputSaves = $('#file-input-saves');
-  dom.btnAddAttachment = $('#btn-add-attachment');
-  dom.attachmentInput = $('#attachment-input');
-  dom.attachmentGrid = $('#attachment-grid');
-}
-
-/* ─── UUID Generator ─── */
-function uid() { return Date.now().toString(36) + '-' + (++idCounter).toString(36); }
-
-/* ─── New State Defaults ─── */
-const DEFAULT_STATE_EXTRA = {
-  projectNotes: '',
-  projectStatus: 'estimating',
-  crewSize: 1,
-  projectDuration: 1,
-  projectStart: new Date().toISOString().slice(0, 10),
-  crewNotes: '',
-  changeOrders: [],
-};
-
-/* ══════════════════════════════════════════════════════════════════════════
-   PARTICLE BACKGROUND SYSTEM
-   ══════════════════════════════════════════════════════════════════════════ */
-
-class ParticleBackground {
-  constructor(canvasId) {
-    this.canvas = document.getElementById(canvasId);
-    if (!this.canvas) { console.warn('ParticleBackground: canvas not found'); return; }
-    this.ctx = this.canvas.getContext('2d');
-    if (!this.ctx) { console.warn('ParticleBackground: 2d context not available'); return; }
-    this.particles = [];
-    this.t = 0;
-    this._cachedColor = '#33ff66';
-    this._cachedBgRgb = { r: 54, g: 55, b: 72 };
-    this.refreshColors();
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
-    this.animate();
-    console.log('[EstimateEngine] ParticleBackground started (perlin flow)');
-  }
-
-  /* ── Cache theme colors (called on init & theme change) ── */
-  refreshColors() {
-    const s = getComputedStyle(document.body);
-    this._cachedColor = s.getPropertyValue('--text-primary').trim() || '#33ff66';
-    const bgHex = s.getPropertyValue('--bg-deep').trim() || '#363748';
-    const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(bgHex);
-    this._cachedBgRgb = m
-      ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) }
-      : { r: 54, g: 55, b: 72 };
-  }
-
-  /* ── Perlin noise helpers (from Odysseus Terminal theme) ── */
-  _noise2d(x, y) {
-    const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-    return n - Math.floor(n);
-  }
-
-  _smoothNoise(x, y) {
-    const ix = Math.floor(x), iy = Math.floor(y);
-    const fx = x - ix, fy = y - iy;
-    const a = this._noise2d(ix, iy), b = this._noise2d(ix + 1, iy);
-    const c = this._noise2d(ix, iy + 1), d = this._noise2d(ix + 1, iy + 1);
-    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
-  }
-
-  resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.W = window.innerWidth;
-    this.H = window.innerHeight;
-    this.canvas.width = this.W * dpr;
-    this.canvas.height = this.H * dpr;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (this.particles.length === 0) {
-      for (let i = 0; i < 120; i++) {
-        this.particles.push({
-          x: Math.random() * this.W,
-          y: Math.random() * this.H,
-          life: Math.random(),
-        });
-      }
-    }
-  }
-
-  animate() {
-    try {
-      const ctx = this.ctx;
-      const W = this.W, H = this.H;
-      if (!W || !H) { requestAnimationFrame(() => this.animate()); return; }
-
-      // ── Fade previous frame ──
-      const bgRgb = this._cachedBgRgb;
-      ctx.fillStyle = `rgba(${bgRgb.r},${bgRgb.g},${bgRgb.b},0.03)`;
-      ctx.fillRect(0, 0, W, H);
-
-      // ── Update & draw particles ──
-      const color = this._cachedColor;
-      for (let i = 0; i < this.particles.length; i++) {
-        const p = this.particles[i];
-        const n = this._smoothNoise(p.x * 0.004 + this.t * 0.0008, p.y * 0.004 + 100);
-        const angle = n * Math.PI * 6;
-        const speed = 1 + this._smoothNoise(p.x * 0.003, p.y * 0.003 + 50) * 1.5;
-        p.x += Math.cos(angle) * speed;
-        p.y += Math.sin(angle) * speed;
-        p.life -= 0.001;
-
-        if (p.life <= 0 || p.x < 0 || p.x > W || p.y < 0 || p.y > H) {
-          p.x = Math.random() * W;
-          p.y = Math.random() * H;
-          p.life = 1;
-        }
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.globalAlpha = p.life * 0.12;
-        ctx.fill();
-      }
-
-      ctx.globalAlpha = 1;
-      this.t++;
-    } catch (e) {
-      console.error('[ParticleBackground] error:', e);
-    }
-
-    requestAnimationFrame(() => this.animate());
-  }
-}
-
-/** Module-level reference so setTheme can refresh colors without getComputedStyle per frame */
-let particleBg = null;
-
-/* ════════════════════════════════════════════════════════════════
-   MATERIALS DATABASE
-   ════════════════════════════════════════════════════════════════ */
-
-async function loadMaterials() {
-  try {
-    const res = await fetch('data/materials.json');
-    materials = await res.json();
-    materialsFlat = [];
-    for (const [cat, items] of Object.entries(materials)) {
-      for (const item of items) {
-        materialsFlat.push({ ...item, category: cat });
-      }
-    }
-    populateCategoryDropdown();
-  } catch (e) {
-    console.warn('Failed to load materials DB:', e);
-    // Fallback minimal set
-    materialsFlat = [
-      { name: '2x4x8 SPF Stud', price: 4.98, unit: 'ea', category: 'Lumber' },
-      { name: '4x8 1/2" Drywall', price: 15.98, unit: 'sheet', category: 'Drywall' },
-    ];
-  }
-}
-
-function populateCategoryDropdown() {
-  const sel = dom.itemCategory;
-  sel.innerHTML = '<option value="">All categories...</option>';
-  for (const cat of Object.keys(materials).sort()) {
-    sel.innerHTML += `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`;
-  }
-}
-
-function getFilteredMaterials(category, query) {
-  let list = materialsFlat;
-  if (category) {
-    list = list.filter(m => m.category === category);
-  }
-  if (query) {
-    const q = query.toLowerCase();
-    list = list.filter(m => m.name.toLowerCase().includes(q));
-  }
-  return list.slice(0, 30);
-}
-
-/* ════════════════════════════════════════════════════════════════
-   CA BUILDING CODES DATABASE
-   ════════════════════════════════════════════════════════════════ */
-
-async function loadCaCodes() {
-  try {
-    const res = await fetch('data/ca-codes.json');
-    caCodes = await res.json();
-  } catch (e) {
-    console.warn('Failed to load CA codes:', e);
-    caCodes = [];
-  }
-}
-
-function searchCodes(query) {
-  if (!query || !query.trim()) return caCodes.slice(0, 15);
-  const q = query.toLowerCase().trim();
-  const results = caCodes.filter(c => {
-    return c.section.toLowerCase().includes(q)
-      || c.title.toLowerCase().includes(q)
-      || c.description.toLowerCase().includes(q)
-      || c.keywords.some(k => k.toLowerCase().includes(q))
-      || c.code.toLowerCase().includes(q);
-  });
-  return results.slice(0, 30);
-}
-
-/* ════════════════════════════════════════════════════════════════
-   AUTOCOMPLETE
-   ════════════════════════════════════════════════════════════════ */
-
-function setupAutocomplete() {
-  dom.itemSearch.addEventListener('input', () => {
-    const query = dom.itemSearch.value.trim();
-    const category = dom.itemCategory.value;
-    if (query.length < 1) {
-      dom.autocompleteResults.classList.remove('active');
-      return;
-    }
-    const results = getFilteredMaterials(category, query);
-    renderAutocomplete(results);
-  });
-
-  dom.itemSearch.addEventListener('blur', () => {
-    setTimeout(() => dom.autocompleteResults.classList.remove('active'), 200);
-  });
-
-  dom.itemSearch.addEventListener('focus', () => {
-    const query = dom.itemSearch.value.trim();
-    if (query.length >= 1) {
-      const results = getFilteredMaterials(dom.itemCategory.value, query);
-      renderAutocomplete(results);
-    }
-  });
-
-  dom.itemCategory.addEventListener('change', () => {
-    const query = dom.itemSearch.value.trim();
-    if (query.length >= 1) {
-      const results = getFilteredMaterials(dom.itemCategory.value, query);
-      renderAutocomplete(results);
-    }
-  });
-}
-
-function renderAutocomplete(results) {
-  const container = dom.autocompleteResults;
-  if (results.length === 0) {
-    container.classList.remove('active');
-    return;
-  }
-  container.innerHTML = results.map(item => `
-    <div class="autocomplete-item" data-name="${escapeAttr(item.name)}" data-price="${item.price}" data-unit="${escapeAttr(item.unit)}" data-category="${escapeAttr(item.category)}">
-      <span class="item-name">${escapeHtml(item.name)}</span>
-      <span>
-        <span class="item-price">$${item.price.toFixed(2)}</span>
-        <span class="item-unit">/${item.unit}</span>
-      </span>
-    </div>
-  `).join('');
-
-  container.querySelectorAll('.autocomplete-item').forEach(el => {
-    el.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      dom.itemSearch.value = el.dataset.name;
-      dom.itemUnitPrice.value = parseFloat(el.dataset.price);
-      dom.itemUnit.value = el.dataset.unit;
-      dom.itemCategory.value = el.dataset.category;
-      dom.autocompleteResults.classList.remove('active');
-      dom.itemQty.focus();
-      dom.itemQty.select();
-    });
-  });
-
-  container.classList.add('active');
-}
-
-/* ════════════════════════════════════════════════════════════════
-   ADD / REMOVE ITEMS
-   ════════════════════════════════════════════════════════════════ */
-
-function addItem(name, category, qty, unitPrice, unit, markup, waste, laborCategory) {
-  if (!name || !qty || !unitPrice) {
-    showToast('Please enter item name, quantity, and price.', 'warning');
-    return;
-  }
-
-  if (editingItemId) {
-    // ── UPDATE existing item ──
-    const idx = state.items.findIndex(i => i.id === editingItemId);
-    if (idx !== -1) {
-      state.items[idx] = {
-        ...state.items[idx],
-        category: category || 'Uncategorized',
-        name: name.trim(),
-        qty: parseFloat(qty) || 1,
-        unitPrice: parseFloat(unitPrice) || 0,
-        unit: unit || 'ea',
-        markup: markup != null ? parseFloat(markup) : parseFloat(dom.itemMarkup.value || 10),
-        waste: waste != null ? parseFloat(waste) : parseFloat(dom.itemWaste.value || 10),
-        laborCategory: laborCategory || dom.itemLaborCat.value || 'general',
-      };
-    }
-    cancelEdit();
-    showToast('Item updated.', 'success');
-  } else {
-    // ── CREATE new item ──
-    const item = {
-      id: uid(),
-      category: category || 'Uncategorized',
-      name: name.trim(),
-      qty: parseFloat(qty) || 1,
-      unitPrice: parseFloat(unitPrice) || 0,
-      unit: unit || 'ea',
-      markup: markup != null ? parseFloat(markup) : parseFloat(dom.itemMarkup.value || 10),
-      waste: waste != null ? parseFloat(waste) : parseFloat(dom.itemWaste.value || 10),
-      laborCategory: laborCategory || dom.itemLaborCat.value || 'general',
-    };
-    state.items.push(item);
-    clearAddForm();
-  }
-
-  renderItems();
-  updateSummary();
-}
-
-function removeItem(id) {
-  // If we're editing this item, cancel edit mode first
-  if (editingItemId === id) cancelEdit();
-  state.items = state.items.filter(i => i.id !== id);
-  renderItems();
-  updateSummary();
-}
-
-function editItem(id) {
-  const item = state.items.find(i => i.id === id);
-  if (!item) return;
-
-  editingItemId = id;
-
-  // Populate the form with the item's current values
-  dom.itemCategory.value = item.category || '';
-  dom.itemSearch.value = item.name;
-  dom.itemQty.value = item.qty;
-  dom.itemUnitPrice.value = item.unitPrice;
-  dom.itemUnit.value = item.unit || 'ea';
-  dom.itemMarkup.value = item.markup;
-  dom.itemWaste.value = item.waste;
-  dom.itemLaborCat.value = item.laborCategory || 'general';
-
-  // Switch button to Update mode
-  dom.btnAddItem.textContent = '↻ Update';
-  dom.btnAddItem.classList.add('btn-editing');
-
-  // Show the cancel button
-  const cancelBtn = document.getElementById('btn-cancel-edit');
-  if (cancelBtn) cancelBtn.style.display = '';
-
-  // Scroll the form into view and focus
-  dom.itemSearch.focus();
-  dom.itemSearch.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-function cancelEdit() {
-  editingItemId = null;
-  dom.btnAddItem.textContent = '+ Add';
-  dom.btnAddItem.classList.remove('btn-editing');
-
-  const cancelBtn = document.getElementById('btn-cancel-edit');
-  if (cancelBtn) cancelBtn.style.display = 'none';
-
-  clearAddForm();
-}
-
-function clearAddForm() {
-  dom.itemSearch.value = '';
-  dom.itemQty.value = '1';
-  dom.itemUnitPrice.value = '0.00';
-  dom.itemUnit.value = 'ea';
-}
-
-/* ─── Subcontractors, Equipment, Permits ─── */
-
-function addSub() {
-  const name = dom.subName.value.trim();
-  const cost = parseFloat(dom.subCost.value) || 0;
-  const license = (dom.subLicense ? dom.subLicense.value.trim() : '') || '';
-  if (!name || cost <= 0) { showToast('Enter a trade name and cost.', 'warning'); return; }
-  state.subcontractors.push({ id: uid(), name, cost, license });
-  dom.subName.value = '';
-  dom.subCost.value = '';
-  if (dom.subLicense) dom.subLicense.value = '';
-  renderSubs();
-  updateSummary();
-}
-
-function removeSub(id) {
-  state.subcontractors = state.subcontractors.filter(s => s.id !== id);
-  renderSubs();
-  updateSummary();
-}
-
-function addEquip() {
-  const name = dom.equipName.value.trim();
-  const cost = parseFloat(dom.equipCost.value) || 0;
-  if (!name || cost <= 0) { showToast('Enter equipment name and cost.', 'warning'); return; }
-  state.equipment.push({ id: uid(), name, cost });
-  dom.equipName.value = '';
-  dom.equipCost.value = '';
-  renderEquip();
-  updateSummary();
-}
-
-function removeEquip(id) {
-  state.equipment = state.equipment.filter(e => e.id !== id);
-  renderEquip();
-  updateSummary();
-}
-
-function addPermit() {
-  const name = dom.permitName.value.trim();
-  const cost = parseFloat(dom.permitCost.value) || 0;
-  if (!name || cost <= 0) { showToast('Enter permit/fee name and amount.', 'warning'); return; }
-  state.permits.push({ id: uid(), name, cost });
-  dom.permitName.value = '';
-  dom.permitCost.value = '';
-  renderPermits();
-  updateSummary();
-}
-
-function removePermit(id) {
-  state.permits = state.permits.filter(p => p.id !== id);
-  renderPermits();
-  updateSummary();
-}
-
-/* ════════════════════════════════════════════════════════════════
-   RENDER
-   ════════════════════════════════════════════════════════════════ */
-
-function renderItems() {
-  const tbody = dom.itemsTbody;
-  const empty = dom.tableEmpty;
-  if (state.items.length === 0) {
-    tbody.innerHTML = '';
-    empty.style.display = 'block';
-    return;
-  }
-  empty.style.display = 'none';
-  tbody.innerHTML = state.items.map(item => {
-    const total = item.qty * item.unitPrice;
-    const markupAmt = state.advancedMode ? total * (item.markup / 100) : total * (state.markupPercent / 100);
-    const wasteAmt = state.advancedMode ? total * (item.waste / 100) : total * (state.wastePercent / 100);
-    const grandTotal = total + markupAmt + wasteAmt;
-    return `<tr>
-      <td>${escapeHtml(item.category)}</td>
-      <td>${escapeHtml(item.name)}</td>
-      <td class="td-center">${item.qty}</td>
-      <td class="td-center">${escapeHtml(item.unit)}</td>
-      <td class="td-right">$${item.unitPrice.toFixed(2)}</td>
-      <td class="td-right td-markup">${state.advancedMode ? item.markup + '%' : state.markupPercent + '%'}</td>
-      <td class="td-right"><strong>$${grandTotal.toFixed(2)}</strong></td>
-      <td class="td-actions">
-        <button class="btn-icon btn-icon-edit" onclick="editItem('${item.id}')" title="Edit">✎</button>
-        <button class="btn-icon" onclick="removeItem('${item.id}')" title="Remove">✕</button>
-      </td>
-    </tr>`;
-  }).join('');
-}
-
-function renderSubs() {
-  dom.subTbody.innerHTML = state.subcontractors.map(s => `
-    <tr>
-      <td>${escapeHtml(s.name)}</td>
-      <td class="td-right">$${s.cost.toFixed(2)}</td>
-      <td>${s.license ? escapeHtml(s.license) : '<span style="color:var(--text-muted)">—</span>'}</td>
-      <td class="td-actions"><button class="btn-icon" onclick="removeSub('${s.id}')">✕</button></td>
-    </tr>
-  `).join('');
-}
-
-function renderEquip() {
-  dom.equipTbody.innerHTML = state.equipment.map(e => `
-    <tr>
-      <td>${escapeHtml(e.name)}</td>
-      <td class="td-right">$${e.cost.toFixed(2)}</td>
-      <td class="td-actions"><button class="btn-icon" onclick="removeEquip('${e.id}')">✕</button></td>
-    </tr>
-  `).join('');
-}
-
-function renderPermits() {
-  dom.permitTbody.innerHTML = state.permits.map(p => `
-    <tr>
-      <td>${escapeHtml(p.name)}</td>
-      <td class="td-right">$${p.cost.toFixed(2)}</td>
-      <td class="td-actions"><button class="btn-icon" onclick="removePermit('${p.id}')">✕</button></td>
-    </tr>
-  `).join('');
-}
-
-/* ════════════════════════════════════════════════════════════════
-   CALCULATIONS & SUMMARY
-   ════════════════════════════════════════════════════════════════ */
-
-function calcItemTotal(item) {
-  const base = item.qty * item.unitPrice;
-  const markupPct = state.advancedMode ? item.markup : state.markupPercent;
-  const wastePct = state.advancedMode ? item.waste : state.wastePercent;
-  const markup = base * (markupPct / 100);
-  const waste = base * (wastePct / 100);
-  return { base, markup, waste, total: base + markup + waste };
-}
-
-function updateSummary() {
-  // Materials
-  let materialsBase = 0;
-  let materialsMarkup = 0;
-  let materialsWaste = 0;
-  const laborByCategory = {};
-
-  for (const item of state.items) {
-    const calc = calcItemTotal(item);
-    materialsBase += calc.base;
-    materialsMarkup += calc.markup;
-    materialsWaste += calc.waste;
-
-    if (state.advancedMode) {
-      const lc = item.laborCategory || 'general';
-      if (!laborByCategory[lc]) laborByCategory[lc] = { hours: 0, cost: 0 };
-      // Estimate labor based on item complexity (simplified: assume labor hours scale with item cost)
-      const estLaborHours = calc.base * 0.02; // rough: 2% of base cost = hours
-      laborByCategory[lc].hours += estLaborHours;
-    }
-  }
-
-  const materialsTotal = materialsBase + materialsMarkup + materialsWaste;
-
-  // Labor
-  const laborCost = state.laborHours * state.hourlyRate;
-
-  // Advanced costs
-  const subTotal = state.subcontractors.reduce((s, c) => s + c.cost, 0);
-  const equipTotal = state.equipment.reduce((s, c) => s + c.cost, 0);
-  const permitTotal = state.permits.reduce((s, c) => s + c.cost, 0);
-  const otherCosts = subTotal + equipTotal + permitTotal;
-
-  // Overhead (applied to materials + labor + other)
-  const subtotalBeforeOverhead = materialsTotal + laborCost + otherCosts;
-  const overheadAmt = subtotalBeforeOverhead * (state.overheadPercent / 100);
-
-  // Profit margin (applied to everything so far)
-  const subtotalBeforeProfit = subtotalBeforeOverhead + overheadAmt;
-  const profitAmt = subtotalBeforeProfit * (state.profitPercent / 100);
-
-  // Discount
-  const subtotalBeforeDiscount = subtotalBeforeProfit + profitAmt;
-  const discountAmt = subtotalBeforeDiscount * (state.discountPercent / 100);
-
-  // Tax (on materials + markup + waste only)
-  const taxBase = materialsTotal;
-  const taxAmt = state.taxEnabled ? taxBase * (state.taxPercent / 100) : 0;
-
-  // Grand total
-  const grandTotal = subtotalBeforeDiscount - discountAmt + taxAmt;
-
-  // Update DOM
-  dom.sumMaterials.textContent = '$' + materialsBase.toFixed(2);
-  dom.sumMarkup.textContent = '$' + materialsMarkup.toFixed(2);
-  dom.sumWaste.textContent = '$' + materialsWaste.toFixed(2);
-  dom.sumMaterialsTotal.textContent = '$' + materialsTotal.toFixed(2);
-  dom.sumLabor.textContent = '$' + laborCost.toFixed(2);
-  dom.sumSubcontractors.textContent = '$' + subTotal.toFixed(2);
-  dom.sumEquipment.textContent = '$' + equipTotal.toFixed(2);
-  dom.sumPermits.textContent = '$' + permitTotal.toFixed(2);
-  dom.sumOverhead.textContent = '$' + overheadAmt.toFixed(2);
-  dom.sumProfit.textContent = '$' + profitAmt.toFixed(2);
-  dom.sumDiscount.textContent = '-$' + discountAmt.toFixed(2);
-  dom.sumTax.textContent = '$' + taxAmt.toFixed(2);
-  dom.sumGrand.textContent = '$' + grandTotal.toFixed(2);
-
-  // Labor breakdown
-  if (state.advancedMode && Object.keys(laborByCategory).length > 0) {
-    dom.sumLaborBreakdown.innerHTML = Object.entries(laborByCategory).map(([cat, data]) => {
-      const cost = data.hours * state.hourlyRate;
-      return `<div class="labor-breakdown-item">
-        <span class="lb-category">${escapeHtml(cat)}</span>
-        <span class="lb-hours">${data.hours.toFixed(1)} hrs</span>
-        <span class="lb-cost">$${cost.toFixed(2)}</span>
-      </div>`;
-    }).join('');
-  } else {
-    dom.sumLaborBreakdown.innerHTML = '<div class="labor-breakdown-item" style="color:var(--text-muted)">Add items to see labor estimates</div>';
-  }
-}
-
-/* ════════════════════════════════════════════════════════════════
-   MODE TOGGLE
-   ════════════════════════════════════════════════════════════════ */
-
-function toggleMode(advanced) {
-  state.advancedMode = advanced;
-  dom.modeSwitch.checked = advanced;
-  dom.modeLabel.textContent = advanced ? 'Advanced' : 'Simple';
-
-  // Toggle ALL advanced-fields elements
-  document.querySelectorAll('.advanced-fields').forEach(el => {
-    el.classList.toggle('visible', advanced);
-  });
-
-  // Show/hide markup column in items table
-  document.querySelectorAll('.th-markup, .td-markup').forEach(el => {
-    el.style.display = advanced ? '' : 'none';
-  });
-
-  renderItems();
-  updateSummary();
-}
-
-/* ════════════════════════════════════════════════════════════════
-   THEME SWITCHING
-   ════════════════════════════════════════════════════════════════ */
-
-function setTheme(themeName) {
-  // Remove all theme classes from body
-  document.body.className = document.body.className
-    .split(/\s+/)
-    .filter(c => !c.startsWith('theme-'))
-    .join(' ');
-  if (themeName && themeName !== 'default') {
-    document.body.classList.add(`theme-${themeName}`);
-  }
-  // Update active dot
-  document.querySelectorAll('.theme-dot').forEach(dot => {
-    dot.classList.toggle('active', dot.dataset.theme === themeName);
-  });
-  // Refresh particle colors from CSS (no per-frame getComputedStyle needed anymore)
-  if (particleBg) particleBg.refreshColors();
-  // Save to localStorage
-  localStorage.setItem('eldritch-theme', themeName || 'default');
-}
-
-function loadSavedTheme() {
-  const saved = localStorage.getItem('eldritch-theme');
-  if (saved) setTheme(saved);
-}
-
-function initThemePicker() {
-  const dots = document.querySelectorAll('.theme-dot');
-  console.log('[EstimateEngine] initThemePicker: found', dots.length, 'theme dots');
-  dots.forEach(dot => {
-    dot.addEventListener('click', () => {
-      console.log('[Theme] dot clicked:', dot.dataset.theme);
-      setTheme(dot.dataset.theme);
-    });
-  });
-  loadSavedTheme();
-}
-
-/* ════════════════════════════════════════════════════════════════
-   SAVE / LOAD
-   ════════════════════════════════════════════════════════════════ */
-
-function saveEstimate(name) {
-  const data = {
-    ...state,
-    id: uid(),
-    savedName: name || state.projectName || 'Untitled Estimate',
-    savedAt: new Date().toISOString(),
+(function () {
+  'use strict';
+
+  const P = window.BidderPricing;
+  const STORAGE_KEY = 'bidder-estimates';
+  const LEGACY_STORAGE_KEY = 'eldritch-estimates';
+  const SETTINGS_KEY = 'bidder-settings';
+  const THEME_KEY = 'bidder-theme';
+
+  const THEMES = [
+    { id: 'eldritch', name: 'Eldritch', group: 'dark', bg: '#1D1F32', surface: '#262942', accent: '#37F499', sec: '#04D1F9' },
+    { id: 'abyssal', name: 'Abyssal Diver', group: 'dark', bg: '#131D2B', surface: '#1D2B40', accent: '#22D3EE', sec: '#37F499' },
+    { id: 'catppuccin-mocha', name: 'Catppuccin Mocha', group: 'dark', bg: '#1E1E2E', surface: '#2A2B3D', accent: '#CBA6F7', sec: '#89B4FA' },
+    { id: 'rosepine', name: 'Rosé Pine', group: 'dark', bg: '#191724', surface: '#26233A', accent: '#EBBCBA', sec: '#9CCFD8' },
+    { id: 'eink-night', name: 'E-Ink Night', group: 'dark', bg: '#1A1B19', surface: '#272824', accent: '#C8B99B', sec: '#A9B8A3' },
+    { id: 'eink-paper', name: 'E-Ink Paper', group: 'light', bg: '#EDE9DF', surface: '#FAF8F3', accent: '#2D6A4F', sec: '#3A6B7C' },
+    { id: 'rosepine-dawn', name: 'Rosé Pine Dawn', group: 'light', bg: '#F4ECE3', surface: '#FFFBF7', accent: '#9A4D63', sec: '#286983' },
+    { id: 'abyssal-daylight', name: 'Abyssal Daylight', group: 'light', bg: '#EBF2F8', surface: '#FFFFFF', accent: '#0F766E', sec: '#0284C7' },
+  ];
+
+  const LEGACY_THEME_MAP = {
+    default: 'eldritch',
+    dracula: 'eldritch',
+    gruvbox: 'eink-night',
+    eink: 'eink-paper',
   };
-  const saved = getSavedEstimates();
-  saved.unshift(data);
-  localStorage.setItem('eldritch-estimates', JSON.stringify(saved));
-  showToast(`Saved: "${data.savedName}"`, 'success');
-}
 
-function getSavedEstimates() {
-  try {
-    return JSON.parse(localStorage.getItem('eldritch-estimates') || '[]');
-  } catch {
+  const ICON_PATHS = {
+    craftsman: 'assets/icons/BidderIcon-Lookout-Craftsman.png',
+    architect: 'assets/icons/BidderIcon-Lookout-Architect.png',
+    foreman: 'assets/icons/BidderIcon-Lookout-Foreman.png',
+    draftsman: 'assets/icons/BidderIcon-Lookout-Draftsman.png',
+  };
+
+  let appSettings = loadAppSettings();
+  let state = P.createDefaultState(appSettings);
+  let materialsData = [];
+  let caCodesData = [];
+  let editingItemId = null;
+  let acActiveIndex = -1;
+  let paletteActiveIndex = 0;
+  let ambientCanvas = null;
+  let lastSavedLabel = 'Unsaved draft';
+  let storageUnreadable = false;
+  let dirty = false;
+  let draft;
+  const removedItems = [];
+  const uid = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const activeEstimates = () => getSavedEstimates().filter(x => !x.trashed);
+
+
+  const calcState = {
+    display: '0',
+    prev: null,
+    op: null,
+    lastOp: null,
+    lastOperand: null,
+    resetNext: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  // ── Initialization ──
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    if (typeof isTauri === 'function' && isTauri() && navigator.platform.toLowerCase().includes('mac')) {
+      document.body.classList.add('is-tauri-macos');
+    }
+
+    initCanvas();
+    applyTheme(loadSavedTheme(), false);
+    applyAppIcon(appSettings.appIcon);
+    await loadDatasets();
+    bindEvents();
+    const shared = { uid, getState: () => state, markDirty, showToast };
+    window.BidderLibrary.init({ ...shared, applyTemplate, refresh() {
+      syncInputsFromState();
+      renderAll();
+      markDirty();
+      window.BidderWorkspace.select('estimate');
+    }});
+    window.BidderProposal.init({ ...shared, getSettings: () => appSettings,
+      getSavedEstimates, revise, refresh: renderAll });
+    window.BidderWorkspace.init();
+    setupRecovery();
+    syncInputsFromState();
+    renderAll();
+    updateAllCalcs();
+  });
+
+  function initCanvas() {
+    const canvas = $('bg-canvas');
+    if (canvas && window.AmbientCanvasEngine) {
+      ambientCanvas = new window.AmbientCanvasEngine(canvas);
+      ambientCanvas.setMode(appSettings.canvasMode || 'subtle');
+    }
+  }
+
+  async function loadDatasets() {
+    try {
+      const [matRes, codeRes] = await Promise.all([
+        fetch('data/materials.json'),
+        fetch('data/ca-codes.json'),
+      ]);
+      if (matRes.ok) {
+        const json = await matRes.json();
+        if (Array.isArray(json.items)) {
+          materialsData = json.items;
+        } else if (Array.isArray(json)) {
+          materialsData = json;
+        } else if (json && typeof json === 'object') {
+          materialsData = Object.entries(json).flatMap(([category, list]) =>
+            Array.isArray(list) ? list.map((item) => Object.assign({ category }, item)) : []
+          );
+        }
+      }
+      if (codeRes.ok) {
+        const json = await codeRes.json();
+        const rawCodes = Array.isArray(json.codes) ? json.codes : Array.isArray(json) ? json : [];
+        caCodesData = rawCodes.map((c) => ({
+          code: c.code || '',
+          section: c.section || '',
+          title: c.title || '',
+          summary: c.summary || c.description || '',
+          keywords: Array.isArray(c.keywords) ? c.keywords : [],
+        }));
+      }
+    } catch (err) {
+      showToast('Offline datasets could not be loaded.');
+    }
+    populateCategorySelect();
+  }
+
+  function populateCategorySelect() {
+    const sel = $('item-category');
+    if (!sel) return;
+    const cats = [...new Set(materialsData.map((m) => m.category).filter(Boolean))].sort();
+    sel.innerHTML = '<option value="">All categories…</option>';
+    for (const c of cats) {
+      const opt = document.createElement('option');
+      opt.value = c;
+      opt.textContent = c;
+      sel.appendChild(opt);
+    }
+  }
+
+  // ── Settings & Theme Persistence ──
+
+  function loadAppSettings() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+      return Object.assign({}, P.DEFAULT_APP_SETTINGS, raw);
+    } catch {
+      return Object.assign({}, P.DEFAULT_APP_SETTINGS);
+    }
+  }
+
+  function saveAppSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+    } catch {
+      showToast('Could not save settings (storage full).');
+    }
+  }
+
+  function loadSavedTheme() {
+    let saved;
+    try { saved = localStorage.getItem(THEME_KEY) || localStorage.getItem('eldritch-theme'); }
+    catch { return 'eldritch'; }
+    const mapped = LEGACY_THEME_MAP[saved] || saved;
+    return THEMES.some((t) => t.id === mapped) ? mapped : 'eldritch';
+  }
+
+  function applyTheme(themeId, animate = true) {
+    const id = THEMES.some((t) => t.id === themeId) ? themeId : 'eldritch';
+    document.documentElement.setAttribute('data-theme', id);
+    try { localStorage.setItem(THEME_KEY, id); } catch { showToast('Theme unavailable after restart.'); }
+    if (ambientCanvas) {
+      if (animate) {
+        ambientCanvas.setTheme(id);
+      } else {
+        ambientCanvas.theme = id;
+        ambientCanvas.refreshColors();
+        ambientCanvas.renderFrame();
+      }
+    }
+    renderThemeSwatches();
+  }
+
+  function applyAppIcon(iconId) {
+    const id = Object.hasOwn(ICON_PATHS, iconId) ? iconId : 'architect';
+    appSettings.appIcon = id;
+    const src = ICON_PATHS[id];
+    const headerIcon = $('header-app-icon');
+    const sidebarIcon = $('settings-sidebar-icon');
+    const favicon = $('app-favicon');
+    if (headerIcon) headerIcon.src = src;
+    if (sidebarIcon) sidebarIcon.src = src;
+    if (favicon) favicon.href = src;
+    document.querySelectorAll('#icon-picker-grid .icon-option').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.iconId === id);
+      btn.setAttribute('aria-pressed', String(btn.dataset.iconId === id));
+    });
+    const core = window.__TAURI__?.core;
+    if (core?.invoke && /Mac/i.test(navigator.platform)) {
+      core.invoke('set_dock_icon', {icon:id}).catch(() => {
+        showToast('The toolbar changed, but macOS could not update the Dock icon.');
+      });
+    }
+  }
+
+  // ── Saved Estimates Storage (with legacy migration & Quota handling) ──
+
+  function getSavedEstimates() {
+    storageUnreadable = false;
+    let currentRaw = null;
+    try {
+      currentRaw = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      storageUnreadable = true;
+      return [];
+    }
+
+    if (currentRaw !== null) {
+      try {
+        const parsed = JSON.parse(currentRaw);
+        if (Array.isArray(parsed) && parsed.every(x => x && typeof x === 'object' && !Array.isArray(x))) return parsed;
+        storageUnreadable = true;
+      } catch {
+        storageUnreadable = true;
+      }
+      showToast('Saved estimates storage is unreadable; automatic overwrite disabled.');
+      return [];
+    }
+
+    try {
+      const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyRaw !== null) {
+        const parsed = JSON.parse(legacyRaw);
+        if (Array.isArray(parsed) && parsed.every(x => x && typeof x === 'object' && !Array.isArray(x))) {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+          } catch {
+            // Keep returning readable legacy records even if migration write hits quota
+          }
+          return parsed;
+        }
+        storageUnreadable = true;
+      }
+    } catch {
+      storageUnreadable = true;
+    }
     return [];
   }
-}
 
-/* ── Export / Import Saves to/from File ── */
-
-function exportSavesToFile() {
-  const saved = getSavedEstimates();
-  if (saved.length === 0) {
-    showToast('No saved estimates to export.', 'warning');
-    return;
-  }
-  const blob = new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  const date = new Date().toISOString().slice(0, 10);
-  a.download = `estimate-engine-backup-${date}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast(`Exported ${saved.length} estimates to file.`, 'success');
-}
-
-function importSavesFromFile(file) {
-  const reader = new FileReader();
-  reader.onload = (e) => {
+  function persistSavedEstimates(list, replacesDraft = false) {
+    if (storageUnreadable) {
+      showToast('Saved estimates unavailable. Nothing was overwritten.');
+      return false;
+    }
     try {
-      const imported = JSON.parse(e.target.result);
-      if (!Array.isArray(imported)) {
-        showToast('Invalid backup file — expected an array of estimates.', 'danger');
+      const json = JSON.stringify(list);
+      const write = () => localStorage.setItem(STORAGE_KEY, json);
+      try { write(); }
+      catch (err) {
+        if (!replacesDraft || !draft || err.name !== 'QuotaExceededError') throw err;
+        draft.retrySave(write);
+      }
+      return true;
+    } catch (err) {
+      if (err && err.name === 'QuotaExceededError') {
+        showToast('Storage full. Changes weren’t saved. Back up your estimates before freeing space.');
+      } else {
+        showToast('Failed to save to local storage.');
+      }
+      return false;
+    }
+  }
+
+  // ── Event Binding (Zero inline onclicks) ──
+
+  function bindEvents() {
+    // Mode segmented control
+    $('mode-btn-simple').addEventListener('click', () => setMode(false));
+    $('mode-btn-advanced').addEventListener('click', () => setMode(true));
+
+    // Top toolbar actions
+    $('btn-new').addEventListener('click', newEstimate);
+    $('btn-save').addEventListener('click', openSaveModal);
+    $('btn-load').addEventListener('click', openLoadModal);
+    $('btn-print-preview').addEventListener('click', openPrintPreview);
+    $('btn-export').addEventListener('click', exportClientHTML);
+    $('btn-export-obsidian').addEventListener('click', exportToObsidian);
+    $('btn-settings').addEventListener('click', openSettingsModal);
+    $('btn-command-palette').addEventListener('click', openCommandPalette);
+
+    // Project inputs
+    const bindField = (id, key, isNum = false) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        state[key] = isNum ? P.clampNum(el.value, 0, 100000, 0) : el.value;
+        if (key === 'projectName') {
+          $('header-project-name').textContent = state.projectName.trim() || 'Untitled Estimate';
+        }
+        markDirty();
+      });
+    };
+    bindField('project-name', 'projectName');
+    bindField('customer-name', 'customerName');
+    bindField('estimate-date', 'estimateDate');
+    bindField('customer-email', 'customerEmail');
+    bindField('customer-phone', 'customerPhone');
+    bindField('customer-address', 'customerAddress');
+    bindField('estimate-notes', 'notes');
+    bindField('project-notes', 'projectNotes');
+    bindField('crew-size', 'crewSize', true);
+    bindField('project-duration', 'projectDuration', true);
+    bindField('project-start', 'projectStart');
+    bindField('crew-notes', 'crewNotes');
+
+    $('project-status').addEventListener('change', (e) => {
+      state.projectStatus = e.target.value;
+      $('status-dot').setAttribute('data-status', state.projectStatus);
+      markDirty();
+    });
+
+    // Item search autocomplete
+    const itemSearch = $('item-search');
+    itemSearch.addEventListener('input', () => renderAutocomplete(itemSearch.value));
+    itemSearch.addEventListener('focus', () => {
+      if (itemSearch.value.trim()) renderAutocomplete(itemSearch.value);
+    });
+    itemSearch.addEventListener('keydown', (e) => {
+      const list = $('autocomplete-results');
+      const items = list.querySelectorAll('.autocomplete-item');
+      if (!list.classList.contains('open') || items.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        acActiveIndex = (acActiveIndex + 1) % items.length;
+        updateAcActive(items);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        acActiveIndex = (acActiveIndex - 1 + items.length) % items.length;
+        updateAcActive(items);
+      } else if (e.key === 'Enter' && acActiveIndex >= 0) {
+        e.preventDefault();
+        selectAutocompleteItem(items[acActiveIndex]);
+      } else if (e.key === 'Escape') {
+        list.classList.remove('open');
+      }
+    });
+
+    $('autocomplete-results').addEventListener('mousedown', (e) => {
+      const itemEl = e.target.closest('.autocomplete-item');
+      if (itemEl) {
+        e.preventDefault();
+        selectAutocompleteItem(itemEl);
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.autocomplete-wrapper')) {
+        $('autocomplete-results').classList.remove('open');
+      }
+      if (!e.target.closest('.summary-add-wrap')) {
+        $('fee-popover').hidden = true;
+      }
+    });
+
+    // Add / Edit item
+    $('btn-add-item').addEventListener('click', addOrSaveItem);
+    $('btn-cancel-edit').addEventListener('click', cancelEditItem);
+
+    $('group-items').addEventListener('change', renderItems);
+    $('undo-item').addEventListener('click', () => {
+      const removed = removedItems.pop();
+      if (!removed) return;
+      state.items.splice(removed.index, 0, removed.item);
+      renderItems();
+      renderSummary();
+      markDirty();
+    });
+    $('items-tbody').addEventListener('input', event => {
+      const input = event.target;
+      const field = input.dataset.field;
+      if (!input.validity.valid || !['qty','unitPrice'].includes(field)) return;
+      const item = state.items.find(x => x.id === input.dataset.id);
+      if (!item || item[field] === input.valueAsNumber) return;
+      item[field] = input.valueAsNumber;
+      const row = input.closest('tr');
+      row.querySelector('.sell').textContent = P.formatCurrency(P.computeItemLine(item, state.pricing).total);
+      const key = $('group-items').value;
+      if (key !== 'none') {
+        const groups = itemGroups(key);
+        const label = groupLabel(item, key);
+        $('items-tbody').querySelectorAll('.group-row strong').forEach(el => {
+          if (el.dataset.label === label) el.textContent = groupTotal(groups.get(label));
+        });
+      }
+      renderSummary();
+      markDirty();
+    });
+    $('items-tbody').addEventListener('focusout', event => {
+      const input = event.target;
+      if (!input.matches('.line-field')) return;
+      const item = state.items.find(x => x.id === input.dataset.id);
+      if (!item) return;
+      if (!input.validity.valid) showToast('Invalid amount. Restored the last valid value.');
+      input.value = inlineValue(item, input.dataset.field);
+    });
+
+    // Delegated table actions
+    $('items-tbody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      if (btn.dataset.action === 'duplicate-item') {
+        const index = state.items.findIndex(x => x.id === id);
+        if (index < 0) return;
+        state.items.splice(index + 1, 0, {...state.items[index], id:uid()});
+        renderItems();
+        renderSummary();
+        markDirty();
+      }
+      if (btn.dataset.action === 'edit-item') startEditItem(id);
+      if (btn.dataset.action === 'delete-item') deleteItem(id);
+    });
+
+    // Attachments
+    $('btn-add-attachment').addEventListener('click', async () => {
+      if (typeof isTauri === 'function' && isTauri()) {
+        try {
+          const owner = state;
+          const files = await tauriOpenAttachments();
+          if (owner !== state) return;
+          if (files && files.length) {
+            files.forEach((f) => {
+              const clean = P.sanitizeAttachment(f);
+              if (clean) state.attachments.push(clean);
+            });
+            renderAttachments();
+            markDirty();
+          }
+        } catch (err) {
+          showToast(err.message || 'Could not read attachment.');
+        }
+      } else {
+        $('attachment-input').click();
+      }
+    });
+
+    $('attachment-input').addEventListener('change', (e) => {
+      handleAttachmentFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    $('attachment-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="remove-attachment"]');
+      if (!btn) return;
+      state.attachments = state.attachments.filter((a) => a.id !== btn.dataset.id);
+      renderAttachments();
+      markDirty();
+    });
+
+    // Subcontractors, Equipment, Permits, Change Orders
+    $('btn-add-sub').addEventListener('click', addSubcontractor);
+    $('btn-add-equip').addEventListener('click', addEquipment);
+    $('btn-add-permit').addEventListener('click', addPermit);
+    $('btn-add-change').addEventListener('click', addChangeOrder);
+
+    $('sub-tbody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="delete-sub"]');
+      if (!btn) return;
+      state.subcontractors = state.subcontractors.filter((x) => x.id !== btn.dataset.id);
+      renderSubs();
+      renderSummary();
+      markDirty();
+    });
+
+    $('equip-tbody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="delete-equip"]');
+      if (!btn) return;
+      state.equipment = state.equipment.filter((x) => x.id !== btn.dataset.id);
+      renderEquip();
+      renderSummary();
+      markDirty();
+    });
+
+    $('permit-tbody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="delete-permit"]');
+      if (!btn) return;
+      state.permits = state.permits.filter((x) => x.id !== btn.dataset.id);
+      renderPermits();
+      renderSummary();
+      markDirty();
+    });
+
+    $('change-tbody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      if (btn.dataset.action === 'toggle-change') {
+        const c = state.changeOrders.find((x) => x.id === id);
+        if (c) {
+          const order = ['pending', 'approved', 'rejected'];
+          c.status = order[(order.indexOf(c.status) + 1) % order.length];
+          renderChangeOrders();
+          renderSummary();
+          markDirty();
+        }
+      } else if (btn.dataset.action === 'delete-change') {
+        state.changeOrders = state.changeOrders.filter((x) => x.id !== id);
+        renderChangeOrders();
+        renderSummary();
+        markDirty();
+      }
+    });
+
+    // Section toggles
+    const bindSectionToggle = (elId, secKey, bodyId) => {
+      $(elId).addEventListener('change', (e) => {
+        state.sections[secKey].enabled = e.target.checked;
+        $(bodyId).style.opacity = e.target.checked ? '1' : '0.45';
+        renderSummary();
+        markDirty();
+      });
+    };
+    bindSectionToggle('toggle-sec-subs', 'subcontractors', 'body-sec-subs');
+    bindSectionToggle('toggle-sec-equip', 'equipment', 'body-sec-equip');
+    bindSectionToggle('toggle-sec-permits', 'permits', 'body-sec-permits');
+    bindSectionToggle('toggle-sec-changes', 'changeOrders', 'body-sec-changes');
+
+    // CA Code Search
+    $('code-search-input').addEventListener('input', (e) => renderCodeSearch(e.target.value));
+    $('code-search-results').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="attach-code"]');
+      if (!btn) return;
+      attachCodeRef(btn.dataset.code, btn.dataset.section);
+    });
+    $('attached-codes-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="remove-code"]');
+      if (!btn) return;
+      state.codeRefs = state.codeRefs.filter((r) => `${r.code}:${r.section}` !== btn.dataset.key);
+      renderAttachedCodes();
+      markDirty();
+    });
+
+    // Estimate Summary Fee Toggles & Inputs
+    $('btn-toggle-fee-menu').addEventListener('click', () => {
+      const pop = $('fee-popover');
+      pop.hidden = !pop.hidden;
+      syncFeePopoverChecks();
+    });
+
+    $('fee-popover').addEventListener('change', (e) => {
+      const key = e.target.dataset.feeToggle;
+      if (!key || !state.pricing[key]) return;
+      state.pricing[key].enabled = e.target.checked;
+      syncPricingInputs();
+      renderItems();
+      renderSummary();
+      markDirty();
+    });
+
+    $('btn-add-custom-fee').addEventListener('click', () => {
+      $('fee-popover').hidden = true;
+      openCustomFeeModal();
+    });
+
+    const bindPricingToggle = (toggleId, key, extraCb) => {
+      $(toggleId).addEventListener('change', (e) => {
+        state.pricing[key].enabled = e.target.checked;
+        syncPricingInputs();
+        if (extraCb) extraCb();
+        renderSummary();
+        markDirty();
+      });
+    };
+
+    bindPricingToggle('toggle-markup', 'markup', renderItems);
+    bindPricingToggle('toggle-waste', 'waste', renderItems);
+    bindPricingToggle('toggle-labor', 'labor');
+    bindPricingToggle('toggle-overhead', 'overhead');
+    bindPricingToggle('toggle-profit', 'profit');
+    bindPricingToggle('toggle-discount', 'discount');
+    bindPricingToggle('toggle-tax', 'tax');
+
+    $('markup-percent').addEventListener('input', (e) => {
+      state.pricing.markup.rate = P.clampNum(e.target.value, 0, 500, 0);
+      renderItems();
+      renderSummary();
+      markDirty();
+    });
+    $('waste-percent').addEventListener('input', (e) => {
+      state.pricing.waste.rate = P.clampNum(e.target.value, 0, 100, 0);
+      renderItems();
+      renderSummary();
+      markDirty();
+    });
+    $('toggle-per-item-override').addEventListener('change', (e) => {
+      state.pricing.markup.perItemOverride = e.target.checked;
+      state.pricing.waste.perItemOverride = e.target.checked;
+      renderItems();
+      renderSummary();
+      markDirty();
+    });
+    $('labor-hours').addEventListener('input', (e) => {
+      state.pricing.labor.hours = P.clampNum(e.target.value, 0, 100000, 0);
+      renderSummary();
+      markDirty();
+    });
+    $('hourly-rate-slider').addEventListener('input', (e) => {
+      state.pricing.labor.rate = P.clampNum(e.target.value, 15, 250, 75);
+      $('hourly-rate-display').textContent = `$${state.pricing.labor.rate}/hr`;
+      renderSummary();
+      markDirty();
+    });
+    $('overhead-percent').addEventListener('input', (e) => {
+      state.pricing.overhead.rate = P.clampNum(e.target.value, 0, 200, 0);
+      renderSummary();
+      markDirty();
+    });
+    $('profit-percent').addEventListener('input', (e) => {
+      state.pricing.profit.rate = P.clampNum(e.target.value, 0, 99.9, 0);
+      renderSummary();
+      markDirty();
+    });
+    $('btn-profit-mode').addEventListener('click', () => {
+      state.pricing.profit.calcMode = state.pricing.profit.calcMode === 'margin' ? 'markup' : 'margin';
+      syncPricingInputs();
+      renderSummary();
+      markDirty();
+    });
+    $('discount-value').addEventListener('input', (e) => {
+      state.pricing.discount.value = P.clampNum(e.target.value, 0, 10000000, 0);
+      renderSummary();
+      markDirty();
+    });
+    $('btn-discount-type').addEventListener('click', () => {
+      state.pricing.discount.type = state.pricing.discount.type === 'fixed' ? 'percent' : 'fixed';
+      syncPricingInputs();
+      renderSummary();
+      markDirty();
+    });
+    $('tax-percent').addEventListener('input', (e) => {
+      state.pricing.tax.rate = P.clampNum(e.target.value, 0, 30, 0);
+      renderSummary();
+      markDirty();
+    });
+    $('tax-applies-to').addEventListener('change', (e) => {
+      state.pricing.tax.appliesTo = e.target.value;
+      renderSummary();
+      markDirty();
+    });
+
+    // Custom fees delegated events
+    $('custom-fees-list').addEventListener('change', (e) => {
+      const id = e.target.dataset.id;
+      const fee = state.customFees.find((f) => f.id === id);
+      if (!fee) return;
+      if (e.target.dataset.role === 'toggle') fee.enabled = e.target.checked;
+      if (e.target.dataset.role === 'value') fee.value = P.clampNum(e.target.value, 0, 10000000, 0);
+      renderCustomFees();
+      renderSummary();
+      markDirty();
+    });
+    $('custom-fees-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="delete-custom-fee"]');
+      if (!btn) return;
+      state.customFees = state.customFees.filter((f) => f.id !== btn.dataset.id);
+      renderCustomFees();
+      renderSummary();
+      markDirty();
+    });
+
+    // Custom Fee Modal
+    $('cf-type').addEventListener('change', (e) => {
+      $('cf-applies-wrap').style.display = e.target.value === 'percent' ? 'block' : 'none';
+    });
+    $('btn-save-custom-fee').addEventListener('click', () => {
+      const label = $('cf-label').value.trim();
+      const type = $('cf-type').value;
+      const value = P.clampNum($('cf-value').value, 0, 10000000, 0);
+      const appliesTo = $('cf-applies').value;
+      if (!label) {
+        showToast('Enter a fee name.');
         return;
       }
-      // Merge with existing saves (imported ones take precedence by id)
-      const existing = getSavedEstimates();
-      const merged = [...imported];
-      for (const est of existing) {
-        if (!merged.find(s => s.id === est.id)) {
-          merged.push(est);
-        }
-      }
-      // Sort: newest first
-      merged.sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
-      localStorage.setItem('eldritch-estimates', JSON.stringify(merged));
-      showToast(`Imported ${imported.length} estimates${imported.length !== merged.length ? ' (merged with existing)' : ''}.`, 'success');
-      // Re-render both save and load lists if their modals are open
-      renderSavedList();
-      renderLoadList();
-    } catch (err) {
-      showToast('Failed to parse backup file. Make sure it\'s a valid JSON file.', 'danger');
-      console.error(err);
-    }
-  };
-  reader.readAsText(file);
-}
-
-function loadEstimate(id) {
-  // Cancel any in-progress edit first
-  if (editingItemId) cancelEdit();
-  
-  const saved = getSavedEstimates();
-  const data = saved.find(s => s.id === id);
-  if (!data) { showToast('Estimate not found.', 'danger'); return; }
-  // Restore state fields but keep our methods
-  const fields = ['projectName', 'customerName', 'customerEmail', 'customerPhone', 'customerAddress',
-    'date', 'notes', 'items', 'subcontractors', 'equipment', 'permits',
-    'markupPercent', 'wastePercent', 'laborHours', 'hourlyRate',
-    'overheadPercent', 'profitPercent', 'discountPercent',
-    'taxEnabled', 'taxPercent', 'advancedMode',
-    'projectNotes', 'projectStatus', 'crewSize', 'projectDuration', 'projectStart', 'crewNotes',
-    'changeOrders', 'attachments'];
-  for (const f of fields) {
-    if (data[f] !== undefined) state[f] = data[f];
-  }
-  state.id = data.id;
-  syncStateToUI();
-  showToast(`Loaded: "${data.savedName}"`, 'success');
-}
-
-function deleteSavedEstimate(id) {
-  let saved = getSavedEstimates();
-  saved = saved.filter(s => s.id !== id);
-  localStorage.setItem('eldritch-estimates', JSON.stringify(saved));
-  renderSavedList();
-}
-
-function syncStateToUI() {
-  dom.projectName.value = state.projectName;
-  dom.customerName.value = state.customerName;
-  dom.customerEmail.value = state.customerEmail;
-  dom.customerPhone.value = state.customerPhone;
-  dom.customerAddress.value = state.customerAddress;
-  dom.estimateDate.value = state.date;
-  dom.estimateNotes.value = state.notes;
-  dom.markupPercent.value = state.markupPercent;
-  dom.wastePercent.value = state.wastePercent;
-  dom.laborHours.value = state.laborHours;
-  dom.hourlyRateSlider.value = state.hourlyRate;
-  dom.hourlyRateDisplay.textContent = '$' + state.hourlyRate;
-  // New fields
-  if (dom.projectNotes) dom.projectNotes.value = state.projectNotes || '';
-  if (dom.projectStatus) dom.projectStatus.value = state.projectStatus || 'estimating';
-  if (dom.crewSize) dom.crewSize.value = state.crewSize || 1;
-  if (dom.projectDuration) dom.projectDuration.value = state.projectDuration || 1;
-  if (dom.projectStart) dom.projectStart.value = state.projectStart || new Date().toISOString().slice(0, 10);
-  if (dom.crewNotes) dom.crewNotes.value = state.crewNotes || '';
-  dom.overheadPercent.value = state.overheadPercent;
-  dom.profitPercent.value = state.profitPercent;
-  dom.discountPercent.value = state.discountPercent;
-  dom.taxToggle.checked = state.taxEnabled;
-  dom.taxPercent.value = state.taxPercent;
-  dom.taxPercent.disabled = !state.taxEnabled;
-  dom.taxToggleText.textContent = state.taxEnabled ? 'On' : 'Off';
-  toggleMode(state.advancedMode);
-  renderItems();
-  renderSubs();
-  renderEquip();
-  renderPermits();
-  renderChangeOrders();
-  renderAttachments();
-  updateSummary();
-}
-
-/* ════════════════════════════════════════════════════════════════
-   MODAL
-   ════════════════════════════════════════════════════════════════ */
-
-function showModal(type) {
-  dom.modalOverlay.classList.remove('modal-hidden');
-  dom.saveModal.style.display = type === 'save' ? 'flex' : 'none';
-  dom.loadModal.style.display = type === 'load' ? 'flex' : 'none';
-  if (type === 'save') {
-    dom.saveName.value = state.projectName || 'Untitled Estimate';
-    renderSavedList();
-    dom.saveName.focus();
-  }
-  if (type === 'load') {
-    renderLoadList();
-  }
-}
-
-function hideModal() {
-  dom.modalOverlay.classList.add('modal-hidden');
-  dom.saveModal.style.display = 'none';
-  dom.loadModal.style.display = 'none';
-}
-
-function renderSavedList() {
-  const saved = getSavedEstimates();
-  if (saved.length === 0) {
-    dom.savedEstimates.innerHTML = '<div class="code-empty">No saved estimates yet.</div>';
-    return;
-  }
-  dom.savedEstimates.innerHTML = saved.map(s => {
-    const date = new Date(s.savedAt);
-    return `<div class="saved-item">
-      <div>
-        <div class="saved-item-name">${escapeHtml(s.savedName)}</div>
-        <div class="saved-item-date">${date.toLocaleDateString()} ${date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
-      </div>
-      <div class="saved-item-actions">
-        <button class="btn btn-sm btn-accent" onclick="event.stopPropagation(); loadEstimate('${s.id}'); hideModal();">Load</button>
-        <button class="btn btn-sm" onclick="event.stopPropagation(); deleteSavedEstimate('${s.id}')">Delete</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-function renderLoadList() {
-  const saved = getSavedEstimates();
-  if (saved.length === 0) {
-    dom.loadEstimates.innerHTML = '<div class="code-empty">No saved estimates yet.</div>';
-    return;
-  }
-  dom.loadEstimates.innerHTML = saved.map(s => {
-    const date = new Date(s.savedAt);
-    return `<div class="saved-item" onclick="loadEstimate('${s.id}'); hideModal();">
-      <div>
-        <div class="saved-item-name">${escapeHtml(s.savedName)}</div>
-        <div class="saved-item-date">${date.toLocaleDateString()} ${date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-/* ════════════════════════════════════════════════════════════════
-   EXPORT / PRINT / PRINT PREVIEW
-   ════════════════════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════════════════════
-   EXPORT / PRINT / PRINT PREVIEW
-   ════════════════════════════════════════════════════════════════ */
-
-/**
- * Build a standalone HTML document of the estimate for export or preview.
- * Returns { html, filename, projName }.
- */
-function buildEstimateHTML() {
-  updateSummary();
-
-  const projName = state.projectName || 'Estimate';
-  const customer = state.customerName || '';
-  const estDate = state.date || new Date().toISOString().slice(0, 10);
-  const projectNotes = state.projectNotes || '';
-
-  // ── Build items table ──
-  let itemsRows = '';
-  let matBase = 0, matMarkup = 0, matWaste = 0;
-  for (const item of state.items) {
-    const c = calcItemTotal(item);
-    matBase += c.base;
-    matMarkup += c.markup;
-    matWaste += c.waste;
-    const cat = escapeHtml(item.category);
-    const name = escapeHtml(item.name);
-    const unit = escapeHtml(item.unit);
-    itemsRows += `<tr>
-      <td>${cat}</td>
-      <td>${name}</td>
-      <td class="c">${item.qty}</td>
-      <td class="c">${unit}</td>
-      <td class="r">$${item.unitPrice.toFixed(2)}</td>
-      <td class="r">$${c.total.toFixed(2)}</td>
-    </tr>`;
-  }
-  const hasItems = state.items.length > 0;
-
-  // ── Sub / Equip / Permits ──
-  let otherRows = '';
-  for (const s of state.subcontractors) {
-    otherRows += `<tr><td>Subcontractor</td><td>${escapeHtml(s.name)}</td><td class="r">$${s.cost.toFixed(2)}</td></tr>`;
-  }
-  for (const e of state.equipment) {
-    otherRows += `<tr><td>Equipment</td><td>${escapeHtml(e.name)}</td><td class="r">$${e.cost.toFixed(2)}</td></tr>`;
-  }
-  for (const p of state.permits) {
-    otherRows += `<tr><td>Permit/Fee</td><td>${escapeHtml(p.name)}</td><td class="r">$${p.cost.toFixed(2)}</td></tr>`;
-  }
-
-  // ── Figures ──
-  const matTotal = matBase + matMarkup + matWaste;
-  const laborCost = state.laborHours * state.hourlyRate;
-  const subTot = state.subcontractors.reduce((s, c) => s + c.cost, 0);
-  const equipTot = state.equipment.reduce((s, c) => s + c.cost, 0);
-  const permitTot = state.permits.reduce((s, c) => s + c.cost, 0);
-  const otherSum = subTot + equipTot + permitTot;
-  const overheadAmt = (matTotal + laborCost + otherSum) * (state.overheadPercent / 100);
-  const profitAmt = (matTotal + laborCost + otherSum + overheadAmt) * (state.profitPercent / 100);
-  const discountAmt = (matTotal + laborCost + otherSum + overheadAmt + profitAmt) * (state.discountPercent / 100);
-  const taxAmt = state.taxEnabled ? matTotal * (state.taxPercent / 100) : 0;
-  const grandTotal = (matTotal + laborCost + otherSum + overheadAmt + profitAmt) - discountAmt + taxAmt;
-
-  // ── Build the standalone HTML document ──
-  const safeName = projName.replace(/[^a-zA-Z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'Estimate';
-  const filename = `${safeName}_estimate.html`;
-
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${escapeHtml(projName)} — Estimate</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    font-size: 12pt; line-height: 1.5; color: #1a1a1a;
-    background: #f5f5f0; padding: 20px;
-  }
-  .container {
-    max-width: 900px; margin: 0 auto;
-    background: #fff; border-radius: 8px;
-    box-shadow: 0 2px 20px rgba(0,0,0,0.12);
-    padding: 40px 48px;
-  }
-  .toolbar {
-    text-align: center; margin-bottom: 24px; padding-bottom: 16px;
-    border-bottom: 2px solid #e0e0e0;
-  }
-  .toolbar button {
-    font-size: 14px; padding: 10px 28px;
-    background: #1a73e8; color: #fff; border: none;
-    border-radius: 6px; cursor: pointer; font-weight: 600;
-    margin: 0 6px;
-  }
-  .toolbar button:hover { background: #1557b0; }
-  .toolbar button.secondary { background: #e8e8e8; color: #333; }
-  .toolbar button.secondary:hover { background: #d0d0d0; }
-  .toolbar .hint { font-size: 11px; color: #888; margin-top: 6px; }
-
-  h1 { font-size: 22pt; color: #111; margin-bottom: 4px; }
-  .subtitle { color: #555; margin-bottom: 20px; font-size: 11pt; }
-  .header-info { display: flex; gap: 24px; margin-bottom: 24px; flex-wrap: wrap; }
-  .header-info > div { flex: 1; min-width: 140px; }
-  .header-info label { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.5px; color: #888; }
-  .header-info .val { font-size: 11pt; color: #222; }
-
-  h2 { font-size: 14pt; color: #222; margin: 24px 0 8px; border-bottom: 2px solid #222; padding-bottom: 4px; }
-  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 10pt; }
-  th { text-align: left; padding: 8px 6px; font-size: 8pt; text-transform: uppercase;
-       letter-spacing: 0.5px; color: #666; border-bottom: 1px solid #ccc; }
-  td { padding: 7px 6px; border-bottom: 1px solid #eee; }
-  .c { text-align: center; }
-  .r { text-align: right; font-variant-numeric: tabular-nums; }
-  tbody tr:hover { background: #f9f9f9; }
-
-  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 16px; }
-  .summary-line { display: flex; justify-content: space-between; padding: 4px 0; font-size: 10pt; }
-  .summary-line.total { font-weight: 700; border-top: 2px solid #222; margin-top: 4px; padding-top: 6px; font-size: 11pt; }
-  .summary-line.grand { font-weight: 700; font-size: 13pt; border-top: 2px solid #111; margin-top: 6px; padding-top: 8px; }
-  .summary-label { color: #444; }
-  .summary-value { font-variant-numeric: tabular-nums; }
-
-  .notes-section { margin-top: 24px; padding: 12px 16px; background: #f9f9f5;
-                   border-left: 3px solid #d4d4d4; border-radius: 4px; font-size: 10pt; color: #444; }
-  .notes-section strong { color: #222; }
-
-  .footer { text-align: center; margin-top: 32px; font-size: 9pt; color: #999;
-            border-top: 1px solid #ddd; padding-top: 12px; }
-  .empty-msg { text-align: center; padding: 32px; color: #999; font-style: italic; }
-
-  @media print {
-    body { background: #fff; padding: 0; }
-    .container { box-shadow: none; padding: 0; border-radius: 0; }
-    .toolbar { display: none; }
-    .footer { page-break-after: always; }
-    table { page-break-inside: auto; }
-    tr { page-break-inside: avoid; page-break-after: auto; }
-    h2 { page-break-before: auto; page-break-after: avoid; }
-  }
-</style>
-</head>
-<body>
-<div class="container">
-  <div class="toolbar">
-    <button onclick="window.print()">🖨 Print / Save as PDF</button>
-    <button class="secondary" onclick="window.close()">Close</button>
-    <div class="hint">Press ⌘P (Mac) or Ctrl+P (Windows) to print or save as PDF</div>
-  </div>
-
-  <h1>${escapeHtml(projName)}</h1>
-  <div class="subtitle">${customer ? 'Prepared for ' + escapeHtml(customer) : ''}</div>
-
-  <div class="header-info">
-    <div><label>Date</label><div class="val">${escapeHtml(estDate)}</div></div>
-    <div><label>Estimate #</label><div class="val">${state.id || '—'}</div></div>
-    <div><label>Status</label><div class="val">${(state.projectStatus || 'estimating').charAt(0).toUpperCase() + (state.projectStatus || 'estimating').slice(1)}</div></div>
-    ${state.crewSize ? `<div><label>Crew Size</label><div class="val">${state.crewSize} workers</div></div>` : ''}
-    ${state.projectDuration ? `<div><label>Duration</label><div class="val">${state.projectDuration} days</div></div>` : ''}
-  </div>
-
-  ${projectNotes ? `<div class="notes-section"><strong>Scope of Work</strong><br>${escapeHtml(projectNotes)}</div>` : ''}
-
-  <h2>Materials &amp; Labor Items</h2>
-  ${hasItems ? `
-  <table>
-    <thead>
-      <tr><th>Category</th><th>Item</th><th class="c">Qty</th><th class="c">Unit</th><th class="r">Unit Price</th><th class="r">Total</th></tr>
-    </thead>
-    <tbody>${itemsRows}</tbody>
-  </table>` : '<div class="empty-msg">No items added</div>'}
-
-  ${otherRows ? `<h2>Other Costs</h2>
-  <table>
-    <thead><tr><th>Type</th><th>Detail</th><th class="r">Amount</th></tr></thead>
-    <tbody>${otherRows}</tbody>
-  </table>` : ''}
-
-  <h2>Estimate Summary</h2>
-  <div class="summary-grid">
-    <div class="summary-col">
-      <div class="summary-line"><span class="summary-label">Materials Subtotal</span><span class="summary-value">$${matBase.toFixed(2)}</span></div>
-      <div class="summary-line"><span class="summary-label">Material Markup (${state.markupPercent}%)</span><span class="summary-value">$${matMarkup.toFixed(2)}</span></div>
-      ${state.advancedMode ? `<div class="summary-line"><span class="summary-label">Waste (${state.wastePercent}%)</span><span class="summary-value">$${matWaste.toFixed(2)}</span></div>` : ''}
-      <div class="summary-line total"><span class="summary-label">Total Materials</span><span class="summary-value">$${matTotal.toFixed(2)}</span></div>
-      <div class="summary-line"><span class="summary-label">Labor (${state.laborHours} hrs × $${state.hourlyRate}/hr)</span><span class="summary-value">$${laborCost.toFixed(2)}</span></div>
-    </div>
-    <div class="summary-col">
-      ${state.discountPercent > 0 ? `<div class="summary-line"><span class="summary-label">Discount (${state.discountPercent}%)</span><span class="summary-value">-$${discountAmt.toFixed(2)}</span></div>` : ''}
-      ${state.taxEnabled ? `<div class="summary-line"><span class="summary-label">Tax (${state.taxPercent}%)</span><span class="summary-value">$${taxAmt.toFixed(2)}</span></div>` : ''}
-      ${otherSum > 0 ? `<div class="summary-line"><span class="summary-label">Subs / Equip / Permits</span><span class="summary-value">$${otherSum.toFixed(2)}</span></div>` : ''}
-      ${state.overheadPercent > 0 ? `<div class="summary-line"><span class="summary-label">Overhead (${state.overheadPercent}%)</span><span class="summary-value">$${overheadAmt.toFixed(2)}</span></div>` : ''}
-      ${state.profitPercent > 0 ? `<div class="summary-line"><span class="summary-label">Profit Margin (${state.profitPercent}%)</span><span class="summary-value">$${profitAmt.toFixed(2)}</span></div>` : ''}
-      <div class="summary-line grand"><span class="summary-label">Grand Total</span><span class="summary-value">$${grandTotal.toFixed(2)}</span></div>
-    </div>
-  </div>
-
-  ${state.notes ? `<div class="notes-section"><strong>Notes</strong><br>${escapeHtml(state.notes)}</div>` : ''}
-
-  <div class="footer">Generated by Estimate Engine on ${new Date().toLocaleString()}</div>
-</div>
-</body>
-</html>`;
-
-  return { html, filename, projName: safeName };
-}
-
-/**
- * Export the estimate as a downloadable HTML file.
- * Works in both browser and Tauri — lets you save the file anywhere,
- * then open in any browser to view, print, or email.
- */
-async function exportPDF() {
-  const { html, filename } = buildEstimateHTML();
-  try {
-    const saved = await tauriSaveFile(filename, html, 'text/html');
-    if (saved) {
-      showToast(`✅ Estimate saved: ${filename}`, 'success');
-    }
-  } catch (e) {
-    // Fallback: direct download
-    console.warn('Tauri save failed, using browser download:', e);
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast(`✅ Estimate exported: ${filename}`, 'success');
-  }
-}
-
-/**
- * Open a formatted Print Preview overlay that shows exactly how
- * the estimate will look on paper. Uses an iframe instead of
- * window.open() so it works in Tauri's webview without popup
- * permissions.
- */
-function printPreview() {
-  const { html } = buildEstimateHTML();
-
-  // If an existing preview is open, just focus it
-  const existing = document.getElementById('print-preview-overlay');
-  if (existing) { existing.querySelector('iframe').contentWindow.focus(); return; }
-
-  // Strip the built-in toolbar from the standalone HTML — its buttons
-  // (window.print / window.close) don't work inside an iframe. We provide
-  // our own toolbar on the overlay that calls iframe.contentWindow.print().
-  const contentHtml = html.replace(
-    /<div class="toolbar">[\s\S]*?<\/div>\s*/,
-    ''
-  );
-
-  // ── Overlay backdrop ──
-  const overlay = document.createElement('div');
-  overlay.id = 'print-preview-overlay';
-  overlay.style.cssText = [
-    'position: fixed; top: 0; left: 0; width: 100%; height: 100%;',
-    'z-index: 9999; background: rgba(0,0,0,0.5);',
-    'display: flex; align-items: center; justify-content: center;',
-  ].join('');
-
-  // ── Card ──
-  const card = document.createElement('div');
-  card.style.cssText = [
-    'width: 95%; max-width: 960px; height: 90vh; background: #fff;',
-    'border-radius: 8px; box-shadow: 0 4px 40px rgba(0,0,0,0.3);',
-    'display: flex; flex-direction: column; overflow: hidden;',
-  ].join('');
-
-  // ── Toolbar (our own — buttons actually work from here) ──
-  const toolbar = document.createElement('div');
-  toolbar.style.cssText = [
-    'display: flex; align-items: center; gap: 8px;',
-    'padding: 10px 16px; background: #333;',
-    'border-radius: 8px 8px 0 0;',
-  ].join('');
-
-  const printBtn = document.createElement('button');
-  printBtn.textContent = '🖨 Print / Save as PDF';
-  printBtn.style.cssText = [
-    'padding: 8px 20px; background: #1a73e8; color: #fff;',
-    'border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 13px;',
-  ].join('');
-  printBtn.onclick = () => { iframe.contentWindow.focus(); iframe.contentWindow.print(); };
-
-  const closeBtn = document.createElement('button');
-  closeBtn.textContent = '✕ Close';
-  closeBtn.style.cssText = [
-    'padding: 8px 16px; background: #555; color: #fff;',
-    'border: none; border-radius: 4px; cursor: pointer; font-size: 13px;',
-  ].join('');
-  closeBtn.onclick = () => overlay.remove();
-
-  const hint = document.createElement('span');
-  hint.textContent = 'Press ⌘P (Mac) or Ctrl+P (Windows) to print';
-  hint.style.cssText = 'font-size: 11px; color: #999; margin-left: auto;';
-
-  toolbar.appendChild(printBtn);
-  toolbar.appendChild(closeBtn);
-  toolbar.appendChild(hint);
-
-  // ── Iframe that holds the standalone print HTML ──
-  const iframe = document.createElement('iframe');
-  iframe.style.cssText = 'flex: 1; width: 100%; border: none;';
-
-  card.appendChild(toolbar);
-  card.appendChild(iframe);
-  overlay.appendChild(card);
-  document.body.appendChild(overlay);
-
-  // Write the stripped content into the iframe
-  iframe.contentDocument.open();
-  iframe.contentDocument.write(contentHtml);
-  iframe.contentDocument.close();
-
-  // ── Close on Escape ──
-  const keyHandler = (e) => {
-    if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', keyHandler); }
-  };
-  document.addEventListener('keydown', keyHandler);
-
-  // ── Close on backdrop click ──
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) overlay.remove();
-  });
-
-  // ── Focus the iframe so keyboard shortcuts (⌘P) work immediately ──
-  iframe.contentWindow.focus();
-}
-
-/* ════════════════════════════════════════════════════════════════
-   TOAST NOTIFICATION
-   ════════════════════════════════════════════════════════════════ */
-
-function showToast(message, type = 'info') {
-  const existing = document.querySelector('.toast');
-  if (existing) existing.remove();
-
-  const toast = document.createElement('div');
-  toast.className = 'toast';
-  const colors = {
-    success: 'var(--success)',
-    warning: 'var(--warning)',
-    danger: 'var(--danger)',
-    info: 'var(--text-secondary)',
-  };
-  const bgColors = {
-    success: 'var(--success-bg)',
-    warning: 'var(--warning-bg)',
-    danger: 'var(--danger-bg)',
-    info: 'transparent',
-  };
-  toast.style.cssText = `
-    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-    padding: 10px 22px; border-radius: 8px;
-    background: var(--bg-elevated); border: 1px solid ${colors[type] || 'var(--border)'};
-    color: ${colors[type] || 'var(--text-primary)'};
-    font-family: var(--font-ui); font-size: 0.85rem; z-index: 2000;
-    box-shadow: 0 4px 24px rgba(0,0,0,0.5);
-    transition: opacity 0.3s ease; opacity: 0;
-  `;
-  toast.textContent = message;
-  document.body.appendChild(toast);
-  requestAnimationFrame(() => toast.style.opacity = '1');
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    setTimeout(() => toast.remove(), 300);
-  }, 2500);
-}
-
-/* ════════════════════════════════════════════════════════════════
-   HOME DEPOT SEARCH (mock / placeholder)
-   ════════════════════════════════════════════════════════════════ */
-
-// We include a function that can be wired to a real API later.
-// For now, it searches the local materials database with a "via Home Depot" indicator.
-async function searchHomeDepot(query) {
-  // This would call an external API - for now use local data
-  // Replace this with actual API call when you have credentials
-  return materialsFlat.filter(m =>
-    m.name.toLowerCase().includes(query.toLowerCase())
-  ).slice(0, 10);
-}
-
-/* ════════════════════════════════════════════════════════════════
-   CODE SEARCH UI
-   ════════════════════════════════════════════════════════════════ */
-
-function setupCodeSearch() {
-  // Inject code search UI into the advanced section
-  const codeCard = document.createElement('div');
-  codeCard.className = 'card advanced-fields';
-  codeCard.id = 'code-card';
-  codeCard.innerHTML = `
-    <div class="card-header">
-      <span class="card-icon">◉</span>
-      <h2>CA Building Code Reference</h2>
-    </div>
-    <div class="card-body">
-      <div class="form-row">
-        <div class="form-group">
-          <label for="code-search-query">Search California Codes</label>
-          <input type="text" id="code-search-query" placeholder="e.g. egress, fire, GFCI, termite, sprinkler..." />
-        </div>
-      </div>
-      <div class="code-results" id="code-results">
-        <div class="code-empty">Type a keyword above to search California building codes (CRC, CBC, CALGreen, CEBC, CPC, CMC, CEC)</div>
-      </div>
-      <div class="form-row" style="margin-top:8px;">
-        <div class="form-group">
-          <label for="code-section">Attach Code to Notes</label>
-          <textarea id="code-section" rows="2" placeholder="Selected code reference will appear here. Copy/paste into notes." readonly></textarea>
-        </div>
-      </div>
-    </div>
-  `;
-  dom.advOtherCosts.parentNode.insertBefore(codeCard, dom.advOtherCosts.nextSibling);
-
-  dom.codeSearchQuery = $('#code-search-query');
-  dom.codeResults = $('#code-results');
-  dom.codeSection = $('#code-section');
-
-  dom.codeSearchQuery.addEventListener('input', () => {
-    const query = dom.codeSearchQuery.value.trim();
-    if (query.length < 2) {
-      dom.codeResults.innerHTML = '<div class="code-empty">Type a keyword above to search California building codes</div>';
-      return;
-    }
-    const results = searchCodes(query);
-    renderCodeResults(results);
-  });
-
-  // Also auto-populate into the notes area
-  dom.codeResults.addEventListener('click', (e) => {
-    const item = e.target.closest('.code-result-item');
-    if (!item) return;
-    const ref = item.dataset.ref;
-    const title = item.dataset.title;
-    const desc = item.dataset.desc;
-    const code = item.dataset.code;
-    const text = `[${code} ${ref}] ${title}\n${desc}`;
-    dom.codeSection.value = text;
-    // Also append to notes
-    if (dom.estimateNotes) {
-      const current = dom.estimateNotes.value;
-      dom.estimateNotes.value = current
-        ? current + '\n\n--- Code Ref ---\n' + text
-        : '--- Code Ref ---\n' + text;
-      showToast(`Attached: ${code} ${ref}`, 'success');
-    }
-  });
-}
-
-function renderCodeResults(results) {
-  if (results.length === 0) {
-    dom.codeResults.innerHTML = '<div class="code-empty">No matching codes found. Try different keywords.</div>';
-    return;
-  }
-  dom.codeResults.innerHTML = results.map(c => {
-    const badgeClass = `code-badge-${c.code.toLowerCase()}`;
-    const keywords = c.keywords.slice(0, 6);
-    return `<div class="code-result-item"
-      data-ref="${escapeAttr(c.section)}"
-      data-title="${escapeAttr(c.title)}"
-      data-desc="${escapeAttr(c.description)}"
-      data-code="${escapeAttr(c.code)}">
-      <div>
-        <span class="code-result-ref">${escapeHtml(c.code)} ${escapeHtml(c.section)}</span>
-        <span class="code-badge ${badgeClass}">${escapeHtml(c.code)}</span>
-      </div>
-      <div class="code-result-title">${escapeHtml(c.title)}</div>
-      <div class="code-result-desc">${escapeHtml(c.description)}</div>
-      <div class="code-result-keywords">
-        ${keywords.map(k => `<span>${escapeHtml(k)}</span>`).join('')}
-      </div>
-    </div>`;
-  }).join('');
-}
-
-/* ════════════════════════════════════════════════════════════════
-   EVENT BINDING
-   ════════════════════════════════════════════════════════════════ */
-
-function bindEvents() {
-  // Add item
-  dom.btnAddItem.addEventListener('click', () => {
-    const name = dom.itemSearch.value.trim();
-    const category = dom.itemCategory.value;
-    const qty = dom.itemQty.value;
-    const price = dom.itemUnitPrice.value;
-    const unit = dom.itemUnit.value.trim() || 'ea';
-    addItem(name, category, qty, price, unit);
-  });
-
-  // Cancel edit
-  const cancelBtn = document.getElementById('btn-cancel-edit');
-  if (cancelBtn) {
-    cancelBtn.addEventListener('click', cancelEdit);
-  }
-
-  // Enter key on search field
-  dom.itemSearch.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      // Check if autocomplete is open and has selected item
-      const active = dom.autocompleteResults.querySelector('.autocomplete-item.active');
-      if (active) {
-        active.click();
-      } else {
-        dom.btnAddItem.click();
-      }
-    }
-  });
-
-  // Arrow keys for autocomplete navigation & Escape to cancel edit
-  dom.itemSearch.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && editingItemId) {
-      e.preventDefault();
-      cancelEdit();
-      return;
-    }
-    const items = dom.autocompleteResults.querySelectorAll('.autocomplete-item');
-    if (items.length === 0) return;
-    let idx = Array.from(items).findIndex(el => el.classList.contains('active'));
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      items.forEach(el => el.classList.remove('active'));
-      idx = Math.min(idx + 1, items.length - 1);
-      items[idx].classList.add('active');
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      items.forEach(el => el.classList.remove('active'));
-      idx = Math.max(idx - 1, 0);
-      items[idx].classList.add('active');
-    }
-  });
-
-  // Quantity enter
-  dom.itemQty.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') dom.btnAddItem.click();
-  });
-
-  // Summary input changes
-  dom.markupPercent.addEventListener('input', () => { state.markupPercent = parseFloat(dom.markupPercent.value) || 0; renderItems(); updateSummary(); });
-  dom.wastePercent.addEventListener('input', () => { state.wastePercent = parseFloat(dom.wastePercent.value) || 0; renderItems(); updateSummary(); });
-  dom.laborHours.addEventListener('input', () => { state.laborHours = parseFloat(dom.laborHours.value) || 0; updateSummary(); });
-  dom.hourlyRateSlider.addEventListener('input', () => {
-    state.hourlyRate = parseInt(dom.hourlyRateSlider.value);
-    dom.hourlyRateDisplay.textContent = '$' + state.hourlyRate;
-    updateSummary();
-  });
-  dom.overheadPercent.addEventListener('input', () => { state.overheadPercent = parseFloat(dom.overheadPercent.value) || 0; updateSummary(); });
-  dom.profitPercent.addEventListener('input', () => { state.profitPercent = parseFloat(dom.profitPercent.value) || 0; updateSummary(); });
-  dom.discountPercent.addEventListener('input', () => { state.discountPercent = parseFloat(dom.discountPercent.value) || 0; updateSummary(); });
-  dom.taxToggle.addEventListener('change', () => {
-    state.taxEnabled = dom.taxToggle.checked;
-    dom.taxPercent.disabled = !state.taxEnabled;
-    dom.taxToggleText.textContent = state.taxEnabled ? 'On' : 'Off';
-    updateSummary();
-  });
-  dom.taxPercent.addEventListener('input', () => { state.taxPercent = parseFloat(dom.taxPercent.value) || 0; updateSummary(); });
-
-  // Project info changes (auto-save to state)
-  dom.projectName.addEventListener('input', () => { state.projectName = dom.projectName.value; });
-  dom.customerName.addEventListener('input', () => { state.customerName = dom.customerName.value; });
-  dom.customerEmail.addEventListener('input', () => { state.customerEmail = dom.customerEmail.value; });
-  dom.customerPhone.addEventListener('input', () => { state.customerPhone = dom.customerPhone.value; });
-  dom.customerAddress.addEventListener('input', () => { state.customerAddress = dom.customerAddress.value; });
-  dom.estimateDate.addEventListener('input', () => { state.date = dom.estimateDate.value; });
-  dom.estimateNotes.addEventListener('input', () => { state.notes = dom.estimateNotes.value; });
-
-  // Mode toggle
-  dom.modeSwitch.addEventListener('change', () => {
-    toggleMode(dom.modeSwitch.checked);
-  });
-
-  // Subcontractor
-  dom.btnAddSub.addEventListener('click', addSub);
-  dom.subName.addEventListener('keydown', (e) => { if (e.key === 'Enter') addSub(); });
-  dom.subCost.addEventListener('keydown', (e) => { if (e.key === 'Enter') addSub(); });
-
-  // Equipment
-  dom.btnAddEquip.addEventListener('click', addEquip);
-  dom.equipName.addEventListener('keydown', (e) => { if (e.key === 'Enter') addEquip(); });
-  dom.equipCost.addEventListener('keydown', (e) => { if (e.key === 'Enter') addEquip(); });
-
-  // Permits
-  dom.btnAddPermit.addEventListener('click', addPermit);
-  dom.permitName.addEventListener('keydown', (e) => { if (e.key === 'Enter') addPermit(); });
-  dom.permitCost.addEventListener('keydown', (e) => { if (e.key === 'Enter') addPermit(); });
-
-  // Header actions
-  dom.btnNew.addEventListener('click', newEstimate);
-  dom.btnReset.addEventListener('click', newEstimate);
-  dom.btnSave.addEventListener('click', () => showModal('save'));
-  dom.btnSaveQuick.addEventListener('click', () => showModal('save'));
-  dom.btnLoad.addEventListener('click', () => showModal('load'));
-  dom.btnExport.addEventListener('click', exportPDF);
-  dom.btnPrintPreview.addEventListener('click', printPreview);
-  dom.btnExportQuick.addEventListener('click', exportPDF);
-
-  // Modal
-  dom.modalClose.addEventListener('click', hideModal);
-  dom.modalCancel.addEventListener('click', hideModal);
-  dom.loadModalClose.addEventListener('click', hideModal);
-  dom.loadModalCancel.addEventListener('click', hideModal);
-  dom.modalOverlay.addEventListener('click', (e) => {
-    if (e.target === dom.modalOverlay) hideModal();
-  });
-  dom.modalSaveConfirm.addEventListener('click', () => {
-    const name = dom.saveName.value.trim() || 'Untitled Estimate';
-    saveEstimate(name);
-    hideModal();
-  });
-  dom.saveName.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') dom.modalSaveConfirm.click();
-  });
-
-  // Export / Import saves to/from file
-  if (dom.btnExportSaves) {
-    dom.btnExportSaves.addEventListener('click', exportSavesToFile);
-  }
-  if (dom.btnImportSaves) {
-    dom.btnImportSaves.addEventListener('click', () => {
-      if (dom.fileInputSaves) dom.fileInputSaves.click();
-    });
-  }
-  if (dom.fileInputSaves) {
-    dom.fileInputSaves.addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) {
-        importSavesFromFile(e.target.files[0]);
-      }
-      e.target.value = ''; // allow re-selecting the same file
-    });
-  }
-
-  // ─── New Feature Bindings ───
-
-  // Project notes
-  if (dom.projectNotes) {
-    dom.projectNotes.addEventListener('input', () => { state.projectNotes = dom.projectNotes.value; });
-  }
-
-  // Attachments
-  if (dom.btnAddAttachment) {
-    dom.btnAddAttachment.addEventListener('click', () => {
-      if (dom.attachmentInput) dom.attachmentInput.click();
-    });
-  }
-  if (dom.attachmentInput) {
-    dom.attachmentInput.addEventListener('change', handleAttachmentFiles);
-  }
-  if (dom.projectStatus) {
-    dom.projectStatus.addEventListener('change', () => { state.projectStatus = dom.projectStatus.value; });
-  }
-
-  // Crew & Timeline
-  if (dom.crewSize) {
-    dom.crewSize.addEventListener('input', () => { state.crewSize = parseInt(dom.crewSize.value) || 1; });
-  }
-  if (dom.projectDuration) {
-    dom.projectDuration.addEventListener('input', () => { state.projectDuration = parseFloat(dom.projectDuration.value) || 0; });
-  }
-  if (dom.projectStart) {
-    dom.projectStart.addEventListener('input', () => { state.projectStart = dom.projectStart.value; });
-  }
-  if (dom.crewNotes) {
-    dom.crewNotes.addEventListener('input', () => { state.crewNotes = dom.crewNotes.value; });
-  }
-
-  // Change Orders
-  if (dom.btnAddChange) {
-    dom.btnAddChange.addEventListener('click', addChangeOrder);
-  }
-  if (dom.changeDesc) {
-    dom.changeDesc.addEventListener('keydown', (e) => { if (e.key === 'Enter') addChangeOrder(); });
-  }
-  if (dom.changeAmount) {
-    dom.changeAmount.addEventListener('keydown', (e) => { if (e.key === 'Enter') addChangeOrder(); });
-  }
-
-  // Obsidian Export
-  if (dom.btnExportObsidian) {
-    dom.btnExportObsidian.addEventListener('click', exportToObsidian);
-  }
-
-  // Calculator tabs & basic calculator
-  document.querySelectorAll('.calc-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      switchCalcTab(tab.dataset.calc);
-    });
-  });
-
-  // Calculator inputs (update on change)
-  document.querySelectorAll('.calc-pane input, .calc-pane select').forEach(el => {
-    el.addEventListener('input', () => {
-      const pane = el.closest('.calc-pane');
-      if (pane) {
-        const id = pane.id.replace('calc-', '');
-        updateCalc(id);
-      }
-    });
-    el.addEventListener('change', () => {
-      const pane = el.closest('.calc-pane');
-      if (pane) {
-        const id = pane.id.replace('calc-', '');
-        updateCalc(id);
-      }
-    });
-  });
-}
-
-/* ════════════════════════════════════════════════════════════════
-   CHANGE ORDERS
-   ════════════════════════════════════════════════════════════════ */
-
-function addChangeOrder() {
-  const desc = dom.changeDesc.value.trim();
-  const amount = parseFloat(dom.changeAmount.value) || 0;
-  if (!desc || amount <= 0) { showToast('Enter a description and amount.', 'warning'); return; }
-  state.changeOrders.push({
-    id: uid(),
-    description: desc,
-    amount: amount,
-    status: 'pending',
-    date: new Date().toISOString().slice(0, 10),
-  });
-  dom.changeDesc.value = '';
-  dom.changeAmount.value = '';
-  renderChangeOrders();
-  updateSummary();
-  showToast(`Change order added: ${desc}`, 'success');
-}
-
-function removeChangeOrder(id) {
-  state.changeOrders = state.changeOrders.filter(c => c.id !== id);
-  renderChangeOrders();
-  updateSummary();
-}
-
-function toggleChangeStatus(id) {
-  const co = state.changeOrders.find(c => c.id === id);
-  if (!co) return;
-  const statuses = ['pending', 'approved', 'rejected'];
-  const idx = statuses.indexOf(co.status);
-  co.status = statuses[(idx + 1) % statuses.length];
-  renderChangeOrders();
-}
-
-function renderChangeOrders() {
-  if (!state.changeOrders) state.changeOrders = [];
-  dom.changeTbody.innerHTML = state.changeOrders.map(c => {
-    const cls = `co-status-${c.status}`;
-    const label = c.status.charAt(0).toUpperCase() + c.status.slice(1);
-    return `<tr>
-      <td>${escapeHtml(c.description)} <span style="color:var(--text-muted);font-size:0.7rem;">(${c.date})</span></td>
-      <td class="td-right" style="font-family:var(--font-mono);color:${c.status === 'approved' ? 'var(--success)' : 'var(--text-secondary)'}">$${c.amount.toFixed(2)}</td>
-      <td><span class="co-status ${cls}" onclick="toggleChangeStatus('${c.id}')" style="cursor:pointer;">${label}</span></td>
-      <td class="td-actions"><button class="btn-icon" onclick="removeChangeOrder('${c.id}')">✕</button></td>
-    </tr>`;
-  }).join('');
-}
-
-/* ════════════════════════════════════════════════════════════════
-   ATTACHMENTS (files & photos)
-   ════════════════════════════════════════════════════════════════ */
-
-function handleAttachmentFiles(e) {
-  const files = e.target.files;
-  if (!files || !files.length) return;
-  for (const file of files) {
-    if (file.size > 10 * 1024 * 1024) {
-      showToast(`"${file.name}" is too large (max 10 MB). Skipped.`, 'warning');
-      continue;
-    }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      state.attachments.push({
-        id: uid(),
-        name: file.name,
-        type: file.type,
-        data: ev.target.result,
-        size: file.size,
+      state.customFees.push({
+        id: `cf-${Date.now().toString(36)}`,
+        label,
+        enabled: true,
+        type,
+        value,
+        appliesTo,
       });
-      renderAttachments();
-      showToast(`Attached: ${file.name}`, 'success');
+      closeModal();
+      renderCustomFees();
+      renderSummary();
+      markDirty();
+    });
+
+    // Calculators
+    document.querySelectorAll('.calc-tab').forEach((tab) => {
+      tab.addEventListener('click', () => switchCalcTab(tab.dataset.calc));
+    });
+
+    document.querySelectorAll('[data-calc-add]').forEach((btn) => {
+      btn.addEventListener('click', () => addCalcResultToEstimate(btn.dataset.calcAdd));
+    });
+
+    const calcInputs = [
+      'calc-dw-width', 'calc-dw-length', 'calc-dw-height', 'calc-dw-sheet', 'calc-dw-waste', 'calc-dw-doors', 'calc-dw-ceiling',
+      'calc-con-length', 'calc-con-width', 'calc-con-depth',
+      'calc-lum-length', 'calc-lum-spacing', 'calc-lum-walls',
+      'calc-pt-width', 'calc-pt-length', 'calc-pt-height', 'calc-pt-windows', 'calc-pt-doors', 'calc-pt-coats', 'calc-pt-ceiling',
+      'calc-fl-width', 'calc-fl-length', 'calc-fl-waste', 'calc-fl-price', 'calc-fl-name',
+    ];
+    calcInputs.forEach((id) => {
+      const el = $(id);
+      if (el) {
+        el.addEventListener('input', updateAllCalcs);
+        el.addEventListener('change', updateAllCalcs);
+      }
+    });
+
+    document.querySelector('.basic-calc-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('.calc-btn');
+      if (btn) handleBasicCalcAction(btn.dataset.action);
+    });
+
+    $('calc-basic').addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const keyMap = {
+        '0': '0', '1': '1', '2': '2', '3': '3', '4': '4',
+        '5': '5', '6': '6', '7': '7', '8': '8', '9': '9',
+        '.': 'decimal', '+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide',
+        '%': 'percent', 'Enter': 'equals', '=': 'equals', 'Backspace': 'backspace', 'Escape': 'ac',
+      };
+      if (keyMap[e.key]) {
+        e.preventDefault();
+        handleBasicCalcAction(keyMap[e.key]);
+      }
+    });
+
+    // Modals close
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', closeModal);
+    });
+    $('modal-overlay').addEventListener('click', (e) => {
+      if (e.target === $('modal-overlay')) closeModal();
+    });
+
+    // Save / Load / Backup
+    $('modal-save-confirm').addEventListener('click', () => saveCurrentEstimate(false));
+    $('modal-save-as-new').addEventListener('click', () => saveCurrentEstimate(true));
+    $('btn-export-saves').addEventListener('click', exportSavesToFile);
+    $('btn-import-saves').addEventListener('click', triggerImportBackup);
+    $('file-input-saves').addEventListener('change', handleBackupFileInput);
+
+    $('saved-estimates').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="delete-save"]');
+      if (btn) setTrashed(btn.dataset.id, true);
+    });
+
+    $('load-estimates').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'restore-save') setTrashed(btn.dataset.id, false);
+      if (btn.dataset.action === 'load-save') loadEstimateById(btn.dataset.id);
+      if (btn.dataset.action === 'delete-save') setTrashed(btn.dataset.id, true);
+    });
+
+    // Print Preview
+    $('preview-audience').addEventListener('change', refreshPrintPreviewFrame);
+    $('btn-preview-export').addEventListener('click', () => exportClientHTML($('preview-audience').value === 'internal'));
+    $('btn-preview-print').addEventListener('click', () => {
+      const frame = $('preview-iframe');
+      if (!frame || !frame.contentWindow) return;
+      try {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      } catch (err) {
+        showToast('Print failed: ' + (err.message || 'Unable to access preview frame.'));
+      }
+    });
+
+    // Settings Modal
+    document.querySelectorAll('.settings-nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.settings-nav-item').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.settings-pane').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        $(`settings-pane-${btn.dataset.settingsTab}`).classList.add('active');
+      });
+    });
+
+    $('btn-settings-done').addEventListener('click', closeModal);
+    $('btn-settings-backup').addEventListener('click', exportSavesToFile);
+    $('btn-settings-restore').addEventListener('click', triggerImportBackup);
+
+    const bindSetting = (id, key, isBool = false, isNum = false) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener(isBool ? 'change' : 'input', () => {
+        appSettings[key] = isBool ? el.checked : isNum ? P.clampNum(el.value, 0, 1000, 0) : el.value;
+        saveAppSettings();
+      });
     };
-    reader.readAsDataURL(file);
-  }
-  // Reset so the same file can be re-selected
-  e.target.value = '';
-}
+    bindSetting('set-default-rate', 'defaultHourlyRate', false, true);
+    bindSetting('set-default-markup', 'defaultMarkupRate', false, true);
+    bindSetting('set-default-waste', 'defaultWasteRate', false, true);
+    bindSetting('set-default-tax', 'defaultTaxRate', false, true);
+    bindSetting('set-default-profit', 'defaultProfitRate', false, true);
+    bindSetting('set-company-name', 'companyName');
+    bindSetting('set-company-phone', 'companyPhone');
+    bindSetting('set-company-email', 'companyEmail');
 
-function renderAttachments() {
-  if (!dom.attachmentGrid) return;
-  if (!state.attachments || state.attachments.length === 0) {
-    dom.attachmentGrid.innerHTML = '<div class="attachment-empty">No attachments yet</div>';
-    return;
-  }
-  dom.attachmentGrid.innerHTML = state.attachments.map(a => {
-    const isImage = a.type && a.type.startsWith('image/');
-    return `<div class="attachment-item" data-id="${escapeAttr(a.id)}">
-      ${isImage
-        ? `<div class="attachment-preview"><img src="${escapeAttr(a.data)}" alt="${escapeAttr(a.name)}" loading="lazy" /></div>`
-        : `<div class="attachment-preview attachment-file-icon">📄</div>`
+    $('set-canvas-mode').addEventListener('change', (e) => {
+      appSettings.canvasMode = e.target.value;
+      saveAppSettings();
+      if (ambientCanvas) ambientCanvas.setMode(appSettings.canvasMode);
+    });
+
+    $('icon-picker-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('.icon-option');
+      if (!btn) return;
+      applyAppIcon(btn.dataset.iconId);
+      saveAppSettings();
+    });
+
+    // Command Palette
+    $('palette-input').addEventListener('input', () => {
+      paletteActiveIndex = 0;
+      renderPaletteResults($('palette-input').value);
+    });
+    $('palette-input').addEventListener('keydown', (e) => {
+      const rows = $('palette-results').querySelectorAll('.palette-item');
+      if (e.key === 'ArrowDown' && rows.length) {
+        e.preventDefault();
+        paletteActiveIndex = (paletteActiveIndex + 1) % rows.length;
+        rows.forEach((r, i) => r.classList.toggle('active', i === paletteActiveIndex));
+      } else if (e.key === 'ArrowUp' && rows.length) {
+        e.preventDefault();
+        paletteActiveIndex = (paletteActiveIndex - 1 + rows.length) % rows.length;
+        rows.forEach((r, i) => r.classList.toggle('active', i === paletteActiveIndex));
+      } else if (e.key === 'Enter' && rows[paletteActiveIndex]) {
+        e.preventDefault();
+        rows[paletteActiveIndex].click();
       }
-      <div class="attachment-info">
-        <span class="attachment-name" title="${escapeAttr(a.name)}">${escapeHtml(a.name)}</span>
-        <span class="attachment-size">${formatFileSize(a.size)}</span>
-      </div>
-      <button class="btn-icon attachment-remove" onclick="removeAttachment('${a.id}')" title="Remove attachment">✕</button>
-    </div>`;
-  }).join('');
-}
+    });
+    $('palette-results').addEventListener('click', (e) => {
+      const row = e.target.closest('.palette-item');
+      if (row && typeof row._run === 'function') row._run();
+    });
 
-function formatFileSize(bytes) {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-}
-
-function removeAttachment(id) {
-  state.attachments = (state.attachments || []).filter(a => a.id !== id);
-  renderAttachments();
-}
-
-/* ════════════════════════════════════════════════════════════════
-   OBSIDIAN EXPORT
-   ════════════════════════════════════════════════════════════════ */
-
-function exportToObsidian() {
-  updateSummary();
-  const date = new Date().toISOString().slice(0, 10);
-  const projName = state.projectName || 'Untitled Project';
-  const client = state.customerName || 'Client Name';
-  const estRef = state.id || Date.now().toString(36);
-
-  // Build materials table
-  let materialsMd = '';
-  let matTotal = 0;
-  for (const item of state.items) {
-    const total = item.qty * item.unitPrice;
-    matTotal += total;
-    materialsMd += `| | ${escapeMd(item.name)} | ${item.qty} | ${escapeMd(item.unit)} | $${item.unitPrice.toFixed(2)} | $${total.toFixed(2)} | Home Depot |\n`;
-  }
-
-  // Build labor section
-  const laborCost = state.laborHours * state.hourlyRate;
-
-  // Build subcontractors
-  let subMd = '';
-  let subTotal = 0;
-  for (const s of state.subcontractors) {
-    subMd += `| ${escapeMd(s.name)} | $${s.cost.toFixed(2)} | |\n`;
-    subTotal += s.cost;
-  }
-
-  // Build change orders
-  let coMd = '';
-  let coTotal = 0;
-  for (const c of state.changeOrders) {
-    coMd += `| ${c.date} | ${escapeMd(c.description)} | $${c.amount.toFixed(2)} | ${c.status} |\n`;
-    if (c.status === 'approved') coTotal += c.amount;
-  }
-
-  // Build code references
-  let codeMd = '';
-  const codeText = dom.codeSection ? dom.codeSection.value : '';
-  if (codeText) {
-    codeMd = `| ${codeText.replace(/\n/g, ' | ')} |\n`;
-  }
-
-  // Calculate totals
-  const markupAmt = matTotal * (state.markupPercent / 100);
-  const totalMaterials = matTotal + markupAmt;
-  const grandTotal = totalMaterials + laborCost + subTotal + (state.taxEnabled ? totalMaterials * (state.taxPercent / 100) : 0);
-
-  // Build attachments section for export
-  let attachmentsYaml = '';
-  let attachmentsSection = '';
-  if (state.attachments && state.attachments.length > 0) {
-    const names = state.attachments.map(a => escapeMd(a.name));
-    attachmentsYaml = `\nattachments:\n${names.map(n => `  - "${n}"`).join('\n')}`;
-    const isImage = (a) => a.type && a.type.startsWith('image/');
-    attachmentsSection = `\n---\n\n## 📎 Attachments\n\n`;
-    for (const a of state.attachments) {
-      if (isImage(a)) {
-        attachmentsSection += `![${escapeMd(a.name)}](${a.data})\n\n`;
-      } else {
-        attachmentsSection += `- ${escapeMd(a.name)} (${formatFileSize(a.size)})\n`;
+    // Global Keyboard Shortcuts
+    document.addEventListener('keydown', (e) => {
+      if ($('draft-dialog').open) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openCommandPalette();
+      } else if (mod && e.key === ',') {
+        e.preventDefault();
+        openSettingsModal();
+      } else if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        openSaveModal();
+      } else if (mod && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        newEstimate();
+      } else if (mod && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        openPrintPreview();
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        exportClientHTML();
+      } else if (e.key === 'Escape' && !$('modal-overlay').classList.contains('modal-hidden')) {
+        closeModal();
       }
+    });
+  }
+
+  // ── Mode & State Sync ──
+
+  function setMode(isAdvanced) {
+    state.advancedMode = Boolean(isAdvanced);
+    document.body.classList.toggle('mode-advanced', state.advancedMode);
+    $('mode-btn-simple').classList.toggle('active', !state.advancedMode);
+    $('mode-btn-advanced').classList.toggle('active', state.advancedMode);
+    $('items-table').classList.toggle('hide-markup-col', !state.advancedMode);
+    $('sb-mode').textContent = state.advancedMode ? 'Advanced' : 'Simple';
+    syncPricingInputs();
+    renderSummary();
+  }
+
+  function syncInputsFromState() {
+    $('project-name').value = state.projectName;
+    $('header-project-name').textContent = state.projectName.trim() || 'Untitled Estimate';
+    $('customer-name').value = state.customerName;
+    $('estimate-date').value = state.estimateDate;
+    $('customer-email').value = state.customerEmail;
+    $('customer-phone').value = state.customerPhone;
+    $('customer-address').value = state.customerAddress;
+    $('estimate-notes').value = state.notes;
+    $('project-notes').value = state.projectNotes;
+    $('project-status').value = state.projectStatus;
+    $('status-dot').setAttribute('data-status', state.projectStatus);
+    $('crew-size').value = state.crewSize;
+    $('project-duration').value = state.projectDuration;
+    $('project-start').value = state.projectStart;
+    $('crew-notes').value = state.crewNotes;
+
+    $('toggle-sec-subs').checked = state.sections.subcontractors.enabled;
+    $('toggle-sec-equip').checked = state.sections.equipment.enabled;
+    $('toggle-sec-permits').checked = state.sections.permits.enabled;
+    $('toggle-sec-changes').checked = state.sections.changeOrders.enabled;
+
+    window.BidderProposal.sync();
+    setMode(state.advancedMode);
+    syncPricingInputs();
+  }
+
+  function syncPricingInputs() {
+    const p = state.pricing;
+    $('toggle-markup').checked = p.markup.enabled;
+    $('markup-percent').value = p.markup.rate;
+    $('markup-percent').disabled = !p.markup.enabled;
+    $('row-markup').classList.toggle('is-disabled', !p.markup.enabled);
+
+    $('toggle-waste').checked = p.waste.enabled;
+    $('waste-percent').value = p.waste.rate;
+    $('waste-percent').disabled = !p.waste.enabled;
+    $('row-waste').classList.toggle('is-disabled', !p.waste.enabled);
+
+    $('toggle-per-item-override').checked = p.markup.perItemOverride;
+
+    $('toggle-labor').checked = p.labor.enabled;
+    $('labor-hours').value = p.labor.hours;
+    $('labor-hours').disabled = !p.labor.enabled;
+    $('hourly-rate-slider').value = p.labor.rate;
+    $('hourly-rate-slider').disabled = !p.labor.enabled;
+    $('hourly-rate-display').textContent = `$${p.labor.rate}/hr`;
+    $('row-labor').classList.toggle('is-disabled', !p.labor.enabled);
+
+    $('toggle-overhead').checked = p.overhead.enabled;
+    $('overhead-percent').value = p.overhead.rate;
+    $('overhead-percent').disabled = !p.overhead.enabled;
+    $('row-overhead').classList.toggle('is-disabled', !p.overhead.enabled);
+
+    $('toggle-profit').checked = p.profit.enabled;
+    $('profit-percent').value = p.profit.rate;
+    $('profit-percent').disabled = !p.profit.enabled;
+    $('btn-profit-mode').textContent = p.profit.calcMode === 'margin' ? 'Margin' : 'Markup';
+    $('row-profit').classList.toggle('is-disabled', !p.profit.enabled);
+
+    $('toggle-discount').checked = p.discount.enabled;
+    $('discount-value').value = p.discount.value;
+    $('discount-value').disabled = !p.discount.enabled;
+    $('btn-discount-type').textContent = p.discount.type === 'fixed' ? '$' : '%';
+    $('row-discount').classList.toggle('is-disabled', !p.discount.enabled);
+
+    $('toggle-tax').checked = p.tax.enabled;
+    $('tax-percent').value = p.tax.rate;
+    $('tax-percent').disabled = !p.tax.enabled;
+    $('tax-applies-to').value = p.tax.appliesTo;
+    $('tax-applies-to').disabled = !p.tax.enabled;
+    $('row-tax').classList.toggle('is-disabled', !p.tax.enabled);
+
+    // Visibility in Simple Mode: show enabled adjustments so nothing is ever hidden from Grand Total
+    $('row-waste').style.display = state.advancedMode || p.waste.enabled ? 'grid' : 'none';
+    $('row-overhead').style.display = state.advancedMode || p.overhead.enabled ? 'grid' : 'none';
+    $('row-profit').style.display = state.advancedMode || p.profit.enabled ? 'grid' : 'none';
+    $('section-overhead-profit').style.display =
+      state.advancedMode || p.overhead.enabled || p.profit.enabled ? 'flex' : 'none';
+  }
+
+  function syncFeePopoverChecks() {
+    document.querySelectorAll('#fee-popover [data-fee-toggle]').forEach((cb) => {
+      const key = cb.dataset.feeToggle;
+      cb.checked = Boolean(state.pricing[key]?.enabled);
+    });
+  }
+
+  // ── Autocomplete & Line Items ──
+
+  function renderAutocomplete(query) {
+    const list = $('autocomplete-results');
+    const q = query.trim().toLowerCase();
+    const cat = $('item-category').value;
+
+    let matches = materialsData.filter((m) => {
+      if (cat && m.category !== cat) return false;
+      if (!q) return true;
+      return (m.name || '').toLowerCase().includes(q) || (m.category || '').toLowerCase().includes(q);
+    });
+
+    matches = matches.slice(0, 18);
+    acActiveIndex = -1;
+
+    if (!matches.length) {
+      list.classList.remove('open');
+      list.innerHTML = '';
+      return;
+    }
+
+    list.innerHTML = matches
+      .map(
+        (m, idx) => `
+      <div class="autocomplete-item" data-idx="${idx}" data-name="${P.escapeAttr(m.name)}" data-cat="${P.escapeAttr(m.category)}" data-price="${Number(m.price || 0)}" data-unit="${P.escapeAttr(m.unit || 'ea')}">
+        <span>${P.escapeHtml(m.name)} <small style="color:var(--text-muted)">(${P.escapeHtml(m.category)})</small></span>
+        <span class="ac-price">${P.formatCurrency(m.price)} / ${P.escapeHtml(m.unit || 'ea')}</span>
+      </div>`
+      )
+      .join('');
+    list.classList.add('open');
+  }
+
+  function updateAcActive(items) {
+    items.forEach((el, i) => el.classList.toggle('active', i === acActiveIndex));
+    if (items[acActiveIndex]) items[acActiveIndex].scrollIntoView({ block: 'nearest' });
+  }
+
+  function selectAutocompleteItem(el) {
+    $('item-search').value = el.dataset.name;
+    $('item-category').value = el.dataset.cat;
+    $('item-unit-price').value = Number(el.dataset.price || 0).toFixed(2);
+    $('item-unit').value = el.dataset.unit || 'ea';
+    $('autocomplete-results').classList.remove('open');
+    $('item-qty').focus();
+  }
+
+  function addOrSaveItem() {
+    const name = $('item-search').value.trim();
+    const qty = Number($('item-qty').value);
+    const unitPrice = Number($('item-unit-price').value);
+    const unit = $('item-unit').value.trim() || 'ea';
+    const category = $('item-category').value || 'General';
+    const laborCategory = $('item-category-labor').value || 'general';
+    const rawMarkup = $('item-markup').value.trim();
+    const rawWaste = $('item-waste').value.trim();
+
+    if (!name) {
+      showToast('Enter a material or item name.');
+      return;
+    }
+    if (!$('item-qty').value || !$('item-unit-price').value || !Number.isFinite(qty) || qty < 0 ||
+        qty > 1000000 || !Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 10000000) {
+      showToast('Enter quantity from 0 to 1,000,000 and cost from $0 to $10,000,000.');
+      return;
+    }
+
+    const itemObj = {
+      id: editingItemId || `it-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      category,
+      room: $('item-room').value.trim(),
+      name,
+      qty,
+      unitPrice,
+      unit,
+      laborCategory,
+      markup: rawMarkup !== '' ? P.clampNum(rawMarkup, 0, 500, 10) : null,
+      waste: rawWaste !== '' ? P.clampNum(rawWaste, 0, 100, 10) : null,
+      includesWaste: false,
+    };
+
+    if (editingItemId) {
+      const idx = state.items.findIndex((i) => i.id === editingItemId);
+      if (idx >= 0) {
+        itemObj.includesWaste = state.items[idx].includesWaste;
+        state.items[idx] = itemObj;
+      }
+      cancelEditItem();
+    } else {
+      state.items.push(itemObj);
+      resetItemForm();
+    }
+
+    renderItems();
+    renderSummary();
+    markDirty();
+  }
+
+  function startEditItem(id) {
+    const item = state.items.find((i) => i.id === id);
+    if (!item) return;
+    editingItemId = id;
+    renderItems();
+    $('item-room').value = item.room || '';
+    if (![...$('item-category').options].some(option => option.value === item.category)) {
+      $('item-category').add(new Option(item.category, item.category));
+    }
+    $('item-category').value = item.category;
+    $('item-search').value = item.name;
+    $('item-qty').value = item.qty;
+    $('item-unit-price').value = String(item.unitPrice);
+    $('item-unit').value = item.unit;
+    $('item-category-labor').value = item.laborCategory || 'general';
+    $('item-markup').value = item.markup ?? '';
+    $('item-waste').value = item.waste !== null ? item.waste : '';
+    $('btn-add-item').textContent = 'Save';
+    $('btn-cancel-edit').style.display = 'inline-flex';
+    $('item-search').focus();
+  }
+
+  function cancelEditItem() {
+    editingItemId = null;
+    renderItems();
+    $('btn-add-item').textContent = '+ Add';
+    $('btn-cancel-edit').style.display = 'none';
+    resetItemForm();
+  }
+
+  function resetItemForm() {
+    $('item-search').value = '';
+    $('item-room').value = '';
+    $('item-qty').value = '1';
+    $('item-unit-price').value = '0.00';
+    $('item-unit').value = 'ea';
+    $('item-markup').value = '';
+    $('item-waste').value = '';
+  }
+
+  function deleteItem(id) {
+    if (editingItemId === id) cancelEditItem();
+    const index = state.items.findIndex(i => i.id === id);
+    if (index < 0) return;
+    removedItems.push({index, item:state.items.splice(index, 1)[0]});
+    renderItems();
+    renderSummary();
+    markDirty();
+  }
+
+  // ── Renderers ──
+
+  function renderAll() {
+    renderItems();
+    renderAttachments();
+    renderSubs();
+    renderEquip();
+    renderPermits();
+    renderChangeOrders();
+    renderCustomFees();
+    renderAttachedCodes();
+    renderSummary();
+  }
+
+  function groupLabel(item, key) {
+    if (key === 'room') return item.room || 'No room assigned';
+    if (key === 'trade') return item.laborCategory || 'general';
+    return key === 'category' ? item.category : '';
+  }
+
+  function itemGroups(key) {
+    const groups = new Map();
+    for (const item of state.items) {
+      const name = groupLabel(item, key);
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(item);
+    }
+    return groups;
+  }
+
+  function groupTotal(items) {
+    return P.formatCurrency(items.reduce((sum, x) => sum + P.computeItemLine(x, state.pricing).total, 0));
+  }
+
+  function inlineValue(item, field) {
+    const value = item[field];
+    if (field === 'unitPrice' && Number(value.toFixed(2)) === value) return value.toFixed(2);
+    return value;
+  }
+
+  function lineField(item, field, label, max) {
+    const value = inlineValue(item, field);
+    return `<input type="number" class="line-field" required min="0" max="${max}" step="any"
+      aria-label="${label} for ${P.escapeAttr(item.name)}" data-id="${P.escapeAttr(item.id)}"
+      data-field="${field}" value="${value}" ${editingItemId === item.id ? 'disabled' : ''}>`;
+  }
+
+  function renderItems() {
+    $('undo-item').disabled = !removedItems.length;
+    const tbody = $('items-tbody');
+    const empty = $('table-empty');
+    $('items-count-badge').textContent = `${state.items.length} ${state.items.length === 1 ? 'item' : 'items'}`;
+
+    if (!state.items.length) {
+      tbody.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+
+    const key = $('group-items').value;
+    tbody.innerHTML = [...itemGroups(key)].map(([name, items]) => {
+      const header = key === 'none' ? '' : `<tr class="group-row"><td colspan="8">
+        ${P.escapeHtml(name)} <strong data-label="${P.escapeAttr(name)}">${groupTotal(items)}</strong></td></tr>`;
+      return header + items.map(item => {
+        const line = P.computeItemLine(item, state.pricing);
+        return `
+        <tr>
+          <td>${P.escapeHtml(item.category)}</td>
+          <td>${P.escapeHtml(item.name)}${item.includesWaste ? ' <small style="color:var(--text-muted)">(incl. waste)</small>' : ''}</td>
+          <td class="num-cell">${lineField(item, 'qty', 'Quantity', 1000000)}</td>
+          <td>${P.escapeHtml(item.unit)}</td>
+          <td class="num-cell">${lineField(item, 'unitPrice', 'Unit cost', 10000000)}</td>
+          <td class="td-markup num-cell">${line.markupRate}%</td>
+          <td class="num-cell"><strong class="sell">${P.formatCurrency(line.total)}</strong></td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="btn btn-sm" data-action="edit-item" data-id="${P.escapeAttr(item.id)}">Edit</button>
+              <button type="button" class="btn btn-sm" data-action="duplicate-item" data-id="${P.escapeAttr(item.id)}" title="Duplicate" aria-label="Duplicate ${P.escapeAttr(item.name)}">
+                <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3H16V5"/></svg></button>
+              <button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-item" data-id="${P.escapeAttr(item.id)}" title="Remove" aria-label="Remove ${P.escapeAttr(item.name)}">
+                <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17"/></svg></button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    }).join('');
+  }
+
+  function renderAttachments() {
+    const grid = $('attachment-grid');
+    if (!state.attachments.length) {
+      grid.innerHTML = '<div class="attachment-empty">No attachments yet</div>';
+      return;
+    }
+    grid.innerHTML = state.attachments
+      .map((a) => {
+        const isImg = P.isSafeImageDataUri(a.data);
+        return `
+        <div class="attachment-thumb">
+          ${
+            isImg
+              ? `<img src="${P.escapeAttr(a.data)}" alt="${P.escapeAttr(a.name)}" />`
+              : `<div class="attachment-file-badge">${P.escapeHtml((a.name.split('.').pop() || 'FILE').toUpperCase())}</div>`
+          }
+          <span class="attachment-name" title="${P.escapeAttr(a.name)}">${P.escapeHtml(a.name)}</span>
+          <button type="button" class="attachment-remove" data-action="remove-attachment" data-id="${P.escapeAttr(a.id)}" title="Remove">&times;</button>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function handleAttachmentFiles(fileList) {
+    const owner = state;
+    for (const file of fileList || []) {
+      if (file.size > 4 * 1024 * 1024) {
+        showToast(`${file.name} exceeds 4 MB browser storage limit.`);
+        continue;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (owner !== state) return;
+        const clean = P.sanitizeAttachment({
+          id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          type: file.type,
+          data: reader.result,
+          size: file.size,
+        });
+        if (!clean) {
+          showToast(`Unsupported or unsafe file format: ${file.name}`);
+          return;
+        }
+        state.attachments.push(clean);
+        renderAttachments();
+        markDirty();
+      };
+      reader.readAsDataURL(file);
     }
   }
 
-  const template = `---
-type: construction-project
-status: ${state.projectStatus || 'estimating'}
-created: ${date}
-modified: ${date}
-client: "${escapeMd(client)}"
-project: "${escapeMd(projName)}"
-estimate-ref: "${estRef}"
-timeline-start: ${state.projectStart || ''}
-timeline-end: 
-crew-size: ${state.crewSize || 1}
-budget-estimate: ${grandTotal.toFixed(2)}
-budget-actual: ${attachmentsYaml}
-tags:
-  - construction
-  - estimate
-  - active
----
-
-# ${escapeMd(projName)}
-
-> **Client:** ${escapeMd(client)}  
-> **Estimate Ref:** ${estRef}  
-> **Status:** ${state.projectStatus || 'estimating'}  
-> **Date:** ${date}
-
----
-
-## 📋 Scope of Work
-
-${state.projectNotes || '*No scope description provided.*'}
-
----
-
-## 📦 Materials List
-
-| # | Item | Qty | Unit | Unit Price | Total | Supplier |
-|---|------|-----|------|-----------|-------|----------|
-${materialsMd || '| | *No items* | | | | | |'}
-
-**Materials Subtotal:** $${matTotal.toFixed(2)}
-**Markup (${state.markupPercent}%):** $${markupAmt.toFixed(2)}
-**Total Materials:** $${totalMaterials.toFixed(2)}
-
----
-
-## 👷 Labor
-
-| Role | Hours | Rate | Total | Workers |
-|------|-------|------|-------|---------|
-| General Labor | ${state.laborHours} | $${state.hourlyRate}/hr | $${laborCost.toFixed(2)} | ${state.crewSize || 1} |
-
-**Total Labor Hours:** ${state.laborHours}
-**Total Labor Cost:** $${laborCost.toFixed(2)}
-
----
-
-## ⏱ Timeline
-
-- **Start Date:** ${state.projectStart || date}
-- **Duration:** ${state.projectDuration || 0} days
-- **Crew Size:** ${state.crewSize || 1} workers
-- **Notes:** ${state.crewNotes || ''}
-
----
-
-## 💰 Budget Summary
-
-| Category | Estimated |
-|----------|-----------|
-| Materials | $${totalMaterials.toFixed(2)} |
-| Labor | $${laborCost.toFixed(2)} |
-| Subcontractors | $${subTotal.toFixed(2)} |
-| **Grand Total** | **$${grandTotal.toFixed(2)}** |
-
-${state.taxEnabled ? `| Tax (${state.taxPercent}%) | $${((totalMaterials) * (state.taxPercent / 100)).toFixed(2)} |\n` : ''}
-${state.discountPercent > 0 ? `| Discount (${state.discountPercent}%) | -$${((totalMaterials + laborCost + subTotal) * (state.discountPercent / 100)).toFixed(2)} |\n` : ''}
-
----
-
-## 📐 Code References
-
-${codeMd || '*No code references attached.*'}
-
----
-
-## 🔄 Change Orders
-
-| Date | Description | Amount | Status |
-|------|-------------|--------|--------|
-${coMd || '| | *No change orders* | | |'}
-
----
-
-## 👥 Subcontractors
-
-| Trade | Amount | License |
-|-------|--------|---------|
-${subMd || '| *None listed* | | |'}
-
----
-
-## 📎 Attachments
-
-${attachmentsSection || '*No attachments.*'}
-
----
-
-## 📝 Notes
-
-*Exported from Estimate Engine on ${new Date().toLocaleString()}*
-
-`;
-
-  // Create download
-  const blob = new Blob([template], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${projName.replace(/[^a-zA-Z0-9]/g, '_')}_estimate.md`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-
-  showToast(`Exported to Obsidian: ${a.download}`, 'success');
-}
-
-function escapeMd(str) {
-  if (str == null) return '';
-  return str.replace(/\|/g, '\\|').replace(/\n/g, ' ');
-}
-
-/* ════════════════════════════════════════════════════════════════
-   CALCULATORS (inline in right panel)
-   ════════════════════════════════════════════════════════════════ */
-
-/* ── Basic Arithmetic Calculator ── */
-
-let basicCalc = {
-  display: '0',
-  previousValue: null,
-  operation: null,
-  resetOnNextDigit: false,
-  justEvaluated: false,
-};
-
-function basicCalcInput(action) {
-  const display = document.getElementById('basic-calc-display');
-
-  if (action === 'ac') {
-    basicCalc = {
-      display: '0',
-      previousValue: null,
-      operation: null,
-      resetOnNextDigit: false,
-      justEvaluated: false,
-    };
-    display.textContent = '0';
-    return;
+  function addSubcontractor() {
+    const name = $('sub-name').value.trim();
+    const cost = P.clampNum($('sub-cost').value, 0, 10000000, 0);
+    const license = $('sub-license').value.trim();
+    if (!name) return;
+    state.subcontractors.push({ id: `sub-${Date.now().toString(36)}`, name, cost, license });
+    $('sub-name').value = '';
+    $('sub-cost').value = '0';
+    $('sub-license').value = '';
+    renderSubs();
+    renderSummary();
+    markDirty();
   }
 
-  if (action === 'c') {
-    basicCalc.display = '0';
-    basicCalc.resetOnNextDigit = false;
-    display.textContent = '0';
-    return;
+  function renderSubs() {
+    $('sub-tbody').innerHTML = state.subcontractors
+      .map(
+        (s) => `<tr>
+        <td>${P.escapeHtml(s.name)}</td>
+        <td class="num-cell">${P.formatCurrency(s.cost)}</td>
+        <td>${P.escapeHtml(s.license || '—')}</td>
+        <td class="row-actions"><button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-sub" data-id="${P.escapeAttr(s.id)}">&times;</button></td>
+      </tr>`
+      )
+      .join('');
   }
 
-  // Digit or decimal
-  if (action === 'decimal' || /^\d$/.test(action)) {
-    if (basicCalc.resetOnNextDigit) {
-      basicCalc.display = action === 'decimal' ? '0.' : action;
-      basicCalc.resetOnNextDigit = false;
-    } else {
-      if (action === 'decimal') {
-        if (basicCalc.display.includes('.')) return;
-        basicCalc.display += '.';
+  function addEquipment() {
+    const name = $('equip-name').value.trim();
+    const cost = P.clampNum($('equip-cost').value, 0, 10000000, 0);
+    if (!name) return;
+    state.equipment.push({ id: `eq-${Date.now().toString(36)}`, name, cost });
+    $('equip-name').value = '';
+    $('equip-cost').value = '0';
+    renderEquip();
+    renderSummary();
+    markDirty();
+  }
+
+  function renderEquip() {
+    $('equip-tbody').innerHTML = state.equipment
+      .map(
+        (e) => `<tr>
+        <td>${P.escapeHtml(e.name)}</td>
+        <td class="num-cell">${P.formatCurrency(e.cost)}</td>
+        <td class="row-actions"><button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-equip" data-id="${P.escapeAttr(e.id)}">&times;</button></td>
+      </tr>`
+      )
+      .join('');
+  }
+
+  function addPermit() {
+    const name = $('permit-name').value.trim();
+    const cost = P.clampNum($('permit-cost').value, 0, 10000000, 0);
+    if (!name) return;
+    state.permits.push({ id: `pm-${Date.now().toString(36)}`, name, cost });
+    $('permit-name').value = '';
+    $('permit-cost').value = '0';
+    renderPermits();
+    renderSummary();
+    markDirty();
+  }
+
+  function renderPermits() {
+    $('permit-tbody').innerHTML = state.permits
+      .map(
+        (p) => `<tr>
+        <td>${P.escapeHtml(p.name)}</td>
+        <td class="num-cell">${P.formatCurrency(p.cost)}</td>
+        <td class="row-actions"><button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-permit" data-id="${P.escapeAttr(p.id)}">&times;</button></td>
+      </tr>`
+      )
+      .join('');
+  }
+
+  function addChangeOrder() {
+    const desc = $('change-desc').value.trim();
+    const amount = P.clampNum($('change-amount').value, 0, 10000000, 0);
+    if (!desc) return;
+    state.changeOrders.push({
+      id: `co-${Date.now().toString(36)}`,
+      desc,
+      amount,
+      status: 'pending',
+      date: P.getLocalDateISO(),
+    });
+    $('change-desc').value = '';
+    $('change-amount').value = '0';
+    renderChangeOrders();
+    renderSummary();
+    markDirty();
+  }
+
+  function renderChangeOrders() {
+    $('change-tbody').innerHTML = state.changeOrders
+      .map(
+        (c) => `<tr>
+        <td>${P.escapeHtml(c.desc)}</td>
+        <td class="num-cell">${P.formatCurrency(c.amount)}</td>
+        <td><button type="button" class="status-badge-btn" data-action="toggle-change" data-id="${P.escapeAttr(c.id)}" data-status="${P.escapeAttr(c.status)}">${P.escapeHtml(c.status)}</button></td>
+        <td class="row-actions"><button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-change" data-id="${P.escapeAttr(c.id)}">&times;</button></td>
+      </tr>`
+      )
+      .join('');
+  }
+
+  function renderCustomFees() {
+    const section = $('section-custom-fees');
+    const list = $('custom-fees-list');
+    if (!state.customFees.length) {
+      section.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    section.hidden = false;
+    const calc = P.computeEstimate(state);
+    list.innerHTML = calc.customFeesBreakdown
+      .map(
+        (f) => `
+      <div class="custom-fee-item ${f.enabled ? '' : 'is-disabled'}">
+        <label class="switch switch-sm">
+          <input type="checkbox" data-role="toggle" data-id="${P.escapeAttr(f.id)}" ${f.enabled ? 'checked' : ''} />
+          <span class="slider"></span>
+        </label>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${P.escapeAttr(f.label)}">${P.escapeHtml(f.label)}</span>
+        <input type="number" class="summary-input" data-role="value" data-id="${P.escapeAttr(f.id)}" value="${f.value}" min="0" step="0.5" ${f.enabled ? '' : 'disabled'} />
+        <span class="summary-value">${P.formatCurrency(f.amount)}</span>
+        <button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-custom-fee" data-id="${P.escapeAttr(f.id)}">&times;</button>
+      </div>`
+      )
+      .join('');
+  }
+
+  function renderSummary() {
+    const c = P.computeEstimate(state);
+
+    $('sum-materials').textContent = P.formatCurrency(c.materialsSubtotal);
+    $('sum-markup').textContent = P.formatCurrency(c.markupAmount);
+    $('sum-waste').textContent = P.formatCurrency(c.wasteAmount);
+    $('sum-materials-total').textContent = P.formatCurrency(c.materialsTotal);
+    $('sum-labor').textContent = P.formatCurrency(c.laborTotal);
+
+    $('sum-subcontractors').textContent = P.formatCurrency(c.subsTotal);
+    $('sum-equipment').textContent = P.formatCurrency(c.equipTotal);
+    $('sum-permits').textContent = P.formatCurrency(c.permitsTotal);
+    const hasOtherDirect = c.subsTotal > 0 || c.equipTotal > 0 || c.permitsTotal > 0;
+    $('adv-other-summary').hidden = !state.advancedMode && !hasOtherDirect;
+
+    $('sum-overhead').textContent = P.formatCurrency(c.overheadAmount);
+    $('sum-profit').textContent = P.formatCurrency(c.profitAmount);
+    $('sum-discount').textContent = c.discountAmount > 0 ? `-${P.formatCurrency(c.discountAmount)}` : '$0.00';
+    $('sum-tax').textContent = P.formatCurrency(c.taxAmount);
+
+    const hasApprovedChanges = c.approvedChangeOrdersTotal > 0;
+    $('sum-row-changes').hidden = !hasApprovedChanges;
+    $('sum-changes').textContent = P.formatCurrency(c.approvedChangeOrdersTotal);
+
+    $('sum-grand').textContent = P.formatCurrency(c.grandTotal);
+
+    // Status bar
+    $('sb-items').textContent = `${state.items.length} ${state.items.length === 1 ? 'item' : 'items'}`;
+    $('sb-labor').textContent = `${state.pricing.labor.enabled ? state.pricing.labor.hours : 0}h labor`;
+    $('sb-total').textContent = `Total ${P.formatCurrency(c.grandTotal)}`;
+
+    renderCustomFees();
+    window.BidderProposal.updateTotals();
+  }
+
+  // ── CA Building Code Search ──
+
+  function renderCodeSearch(query) {
+    const container = $('code-search-results');
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      container.innerHTML = '';
+      return;
+    }
+    const hits = caCodesData
+      .filter(
+        (c) =>
+          (c.code || '').toLowerCase().includes(q) ||
+          (c.section || '').toLowerCase().includes(q) ||
+          (c.title || '').toLowerCase().includes(q) ||
+          (c.summary || '').toLowerCase().includes(q) ||
+          (c.keywords || []).some((k) => String(k).toLowerCase().includes(q))
+      )
+      .slice(0, 10);
+
+    if (!hits.length) {
+      container.innerHTML = '<div class="muted-label" style="padding:6px 0;">No matching California code references.</div>';
+      return;
+    }
+
+    container.innerHTML = hits
+      .map(
+        (c) => `
+      <div class="code-result-item">
+        <div>
+          <span class="code-tag">${P.escapeHtml(c.code)} ${P.escapeHtml(c.section)}</span>
+          <strong style="margin-left:6px;">${P.escapeHtml(c.title)}</strong>
+          <div style="font-size:11.5px;color:var(--text-secondary);margin-top:3px;">${P.escapeHtml(c.summary)}</div>
+        </div>
+        <button type="button" class="btn btn-sm" data-action="attach-code" data-code="${P.escapeAttr(c.code)}" data-section="${P.escapeAttr(c.section)}">+ Attach</button>
+      </div>`
+      )
+      .join('');
+  }
+
+  function attachCodeRef(code, section) {
+    const found = caCodesData.find((c) => c.code === code && c.section === section);
+    if (!found) return;
+    const key = `${found.code}:${found.section}`;
+    if (!state.codeRefs.some((r) => `${r.code}:${r.section}` === key)) {
+      state.codeRefs.push({
+        code: found.code,
+        section: found.section,
+        title: found.title,
+        summary: found.summary,
+      });
+      const noteLine = `[${found.code} ${found.section}] ${found.title}: ${found.summary}`;
+      state.notes = state.notes ? `${state.notes}\n${noteLine}` : noteLine;
+      $('estimate-notes').value = state.notes;
+      renderAttachedCodes();
+      markDirty();
+      showToast(`Attached ${found.code} ${found.section}`);
+    }
+  }
+
+  function renderAttachedCodes() {
+    $('code-refs-badge').textContent = `${state.codeRefs.length} attached`;
+    $('attached-codes-list').innerHTML = state.codeRefs
+      .map(
+        (r) => `
+      <span class="attached-code-chip">
+        <strong>${P.escapeHtml(r.code)} ${P.escapeHtml(r.section)}</strong>
+        <span>${P.escapeHtml(r.title)}</span>
+        <button type="button" data-action="remove-code" data-key="${P.escapeAttr(`${r.code}:${r.section}`)}">&times;</button>
+      </span>`
+      )
+      .join('');
+  }
+
+  // ── Calculators ──
+
+  function switchCalcTab(name) {
+    document.querySelectorAll('.calc-tab').forEach((t) => t.classList.toggle('active', t.dataset.calc === name));
+    document.querySelectorAll('.calc-pane').forEach((p) => {
+      p.style.display = p.id === `calc-${name}` ? 'block' : 'none';
+    });
+  }
+
+  function updateAllCalcs() {
+    const dw = P.calcDrywall({
+      width: $('calc-dw-width').value,
+      length: $('calc-dw-length').value,
+      height: $('calc-dw-height').value,
+      sheetSqft: $('calc-dw-sheet').value,
+      wastePct: $('calc-dw-waste').value,
+      openings: $('calc-dw-doors').value,
+      includeCeiling: $('calc-dw-ceiling').checked,
+    });
+    $('calc-dw-result').innerHTML = `Sheets needed: <strong>${dw.sheets}</strong> | Total: <strong>${P.formatCurrency(dw.totalCost)}</strong>`;
+
+    const con = P.calcConcrete({
+      length: $('calc-con-length').value,
+      width: $('calc-con-width').value,
+      depthInches: $('calc-con-depth').value,
+    });
+    $('calc-con-result').innerHTML = `Cubic yards: <strong>${con.cuYd}</strong> | 80lb bags: <strong>${con.bags80lb}</strong> | Total: <strong>${P.formatCurrency(con.totalCost)}</strong>`;
+
+    const lum = P.calcLumber({
+      wallLength: $('calc-lum-length').value,
+      spacingIn: $('calc-lum-spacing').value,
+      numWalls: $('calc-lum-walls').value,
+    });
+    $('calc-lum-result').innerHTML = `Studs: <strong>${lum.studs}</strong> | Plates: <strong>${lum.plates}</strong> | Total: <strong>${P.formatCurrency(lum.totalCost)}</strong>`;
+
+    const pt = P.calcPaint({
+      width: $('calc-pt-width').value,
+      length: $('calc-pt-length').value,
+      height: $('calc-pt-height').value,
+      windows: $('calc-pt-windows').value,
+      doors: $('calc-pt-doors').value,
+      coats: $('calc-pt-coats').value,
+      includeCeiling: $('calc-pt-ceiling').checked,
+    });
+    $('calc-pt-result').innerHTML = `Gallons needed: <strong>${pt.gallons}</strong> | Total: <strong>${P.formatCurrency(pt.totalCost)}</strong>`;
+
+    const fl = P.calcFlooring({
+      width: $('calc-fl-width').value,
+      length: $('calc-fl-length').value,
+      wastePct: $('calc-fl-waste').value,
+      unitPrice: $('calc-fl-price').value,
+      name: $('calc-fl-name').value,
+    });
+    $('calc-fl-result').innerHTML = `Total sq ft: <strong>${fl.totalSqft}</strong> | Total: <strong>${P.formatCurrency(fl.totalCost)}</strong>`;
+  }
+
+  function addCalcResultToEstimate(type) {
+    if (editingItemId) cancelEditItem();
+    const uid = () => `it-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+    if (type === 'drywall') {
+      const dw = P.calcDrywall({
+        width: $('calc-dw-width').value,
+        length: $('calc-dw-length').value,
+        height: $('calc-dw-height').value,
+        sheetSqft: $('calc-dw-sheet').value,
+        wastePct: $('calc-dw-waste').value,
+        openings: $('calc-dw-doors').value,
+        includeCeiling: $('calc-dw-ceiling').checked,
+      });
+      if (dw.sheets <= 0) return;
+      state.items.push({ id: uid(), category: 'Drywall', name: dw.itemName, qty: dw.sheets, unitPrice: dw.unitPrice, unit: dw.unit, laborCategory: 'drywall', markup: null, waste: null, includesWaste: dw.includesWaste });
+    } else if (type === 'concrete') {
+      const con = P.calcConcrete({
+        length: $('calc-con-length').value,
+        width: $('calc-con-width').value,
+        depthInches: $('calc-con-depth').value,
+      });
+      if (con.bags80lb <= 0) return;
+      state.items.push({ id: uid(), category: 'Concrete', name: con.itemName, qty: con.bags80lb, unitPrice: con.bagPrice, unit: con.unit, laborCategory: 'general', markup: null, waste: null, includesWaste: false });
+    } else if (type === 'lumber') {
+      const lum = P.calcLumber({
+        wallLength: $('calc-lum-length').value,
+        spacingIn: $('calc-lum-spacing').value,
+        numWalls: $('calc-lum-walls').value,
+      });
+      if (lum.studs > 0) {
+        state.items.push({ id: uid(), category: 'Lumber', name: '2x4x8 Framing Stud', qty: lum.studs, unitPrice: lum.studPrice, unit: 'ea', laborCategory: 'framing', markup: null, waste: null, includesWaste: false });
+      }
+      if (lum.plates > 0) {
+        state.items.push({ id: uid(), category: 'Lumber', name: '2x4x8 Top/Bottom Plate', qty: lum.plates, unitPrice: lum.platePrice, unit: 'ea', laborCategory: 'framing', markup: null, waste: null, includesWaste: false });
+      }
+    } else if (type === 'paint') {
+      const pt = P.calcPaint({
+        width: $('calc-pt-width').value,
+        length: $('calc-pt-length').value,
+        height: $('calc-pt-height').value,
+        windows: $('calc-pt-windows').value,
+        doors: $('calc-pt-doors').value,
+        coats: $('calc-pt-coats').value,
+        includeCeiling: $('calc-pt-ceiling').checked,
+      });
+      if (pt.gallons <= 0) return;
+      state.items.push({ id: uid(), category: 'Paint', name: pt.itemName, qty: pt.gallons, unitPrice: pt.unitPrice, unit: pt.unit, laborCategory: 'painting', markup: null, waste: null, includesWaste: false });
+    } else if (type === 'flooring') {
+      const fl = P.calcFlooring({
+        width: $('calc-fl-width').value,
+        length: $('calc-fl-length').value,
+        wastePct: $('calc-fl-waste').value,
+        unitPrice: $('calc-fl-price').value,
+        name: $('calc-fl-name').value,
+      });
+      if (fl.totalSqft <= 0) return;
+      state.items.push({ id: uid(), category: 'Flooring', name: fl.itemName, qty: fl.totalSqft, unitPrice: fl.unitPrice, unit: fl.unit, laborCategory: 'flooring', markup: null, waste: null, includesWaste: fl.includesWaste });
+    }
+
+    renderItems();
+    renderSummary();
+    markDirty();
+    showToast(`Added ${type} calculation to estimate.`);
+  }
+
+  function handleBasicCalcAction(action) {
+    const disp = $('basic-calc-display');
+    if (action === 'ac') {
+      calcState.display = '0';
+      calcState.prev = null;
+      calcState.op = null;
+      calcState.lastOp = null;
+      calcState.lastOperand = null;
+      calcState.resetNext = false;
+    } else if (action === 'c') {
+      calcState.display = '0';
+    } else if (action === 'backspace') {
+      calcState.display = calcState.display.length > 1 ? calcState.display.slice(0, -1) : '0';
+    } else if (/^\d$/.test(action)) {
+      if (calcState.resetNext || calcState.display === '0' || calcState.display === 'Error') {
+        calcState.display = action;
+        calcState.resetNext = false;
       } else {
-        if (basicCalc.display === '0') {
-          basicCalc.display = action;
+        calcState.display += action;
+      }
+    } else if (action === 'decimal') {
+      if (calcState.resetNext) {
+        calcState.display = '0.';
+        calcState.resetNext = false;
+      } else if (!calcState.display.includes('.')) {
+        calcState.display += '.';
+      }
+    } else if (action === 'negate') {
+      const v = parseFloat(calcState.display);
+      if (Number.isFinite(v) && v !== 0) calcState.display = String(-v);
+    } else if (action === 'percent') {
+      const v = parseFloat(calcState.display);
+      if (Number.isFinite(v)) calcState.display = String(Number((v / 100).toPrecision(12)));
+    } else if (['add', 'subtract', 'multiply', 'divide'].includes(action)) {
+      const cur = parseFloat(calcState.display);
+      if (calcState.prev !== null && calcState.op && !calcState.resetNext) {
+        const res = evalOp(calcState.prev, cur, calcState.op);
+        calcState.display = res === null ? 'Error' : String(res);
+        calcState.prev = res;
+      } else {
+        calcState.prev = cur;
+      }
+      calcState.op = action;
+      calcState.resetNext = true;
+    } else if (action === 'equals') {
+      const cur = parseFloat(calcState.display);
+      if (calcState.op && calcState.prev !== null) {
+        calcState.lastOp = calcState.op;
+        calcState.lastOperand = cur;
+        const res = evalOp(calcState.prev, cur, calcState.op);
+        calcState.display = res === null ? 'Error' : String(res);
+        calcState.prev = res;
+        calcState.op = null;
+        calcState.resetNext = true;
+      } else if (calcState.lastOp && calcState.lastOperand !== null) {
+        const res = evalOp(cur, calcState.lastOperand, calcState.lastOp);
+        calcState.display = res === null ? 'Error' : String(res);
+        calcState.prev = res;
+        calcState.resetNext = true;
+      }
+    }
+    disp.textContent = calcState.display;
+  }
+
+  function evalOp(a, b, op) {
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    let res = 0;
+    if (op === 'add') res = a + b;
+    if (op === 'subtract') res = a - b;
+    if (op === 'multiply') res = a * b;
+    if (op === 'divide') {
+      if (b === 0) return null;
+      res = a / b;
+    }
+    return Number(res.toPrecision(12));
+  }
+
+  // ── Save / Load / Backup / New ──
+
+  function setupRecovery() {
+    const failed = () => { $('sb-saved').textContent = 'Draft recovery unavailable · Save manually'; };
+    try {
+      draft = window.BidderRecords.recovery(localStorage, failed);
+      const copy = draft.read();
+      if (copy) {
+        state = P.normalizeEstimateState(copy, appSettings);
+        dirty = true;
+        $('sb-saved').textContent = 'Recovered draft · Unsaved changes';
+        showToast('Recovered your working copy. Save to update the estimate.');
+      }
+    } catch { failed(); }
+    window.addEventListener('pagehide', () => draft?.flush());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) draft?.flush();
+    });
+  }
+
+  function replaceEstimate(next, label) {
+    draft?.clear();
+    dirty = false;
+    removedItems.length = 0;
+    for (const input of document.querySelectorAll('#sub-card input:not([type=checkbox]), #equip-card input:not([type=checkbox]), #permit-card input:not([type=checkbox]), #change-card input:not([type=checkbox])')) {
+      input.value = input.defaultValue;
+    }
+    $('item-category').value = '';
+    $('item-category-labor').value = 'general';
+    cancelEditItem();
+    state = next;
+    $('sb-saved').textContent = label;
+    syncInputsFromState();
+    renderAll();
+    closeModal();
+    window.BidderWorkspace.select('estimate');
+  }
+
+  function guardChanges(proceed) {
+    if (!dirty && !editingItemId && !$('item-search').value.trim()) return proceed();
+    const dialog = $('draft-dialog');
+    dialog.returnValue = 'cancel';
+    $('draft-message').textContent = 'Save changes to ' + (state.projectName || 'this estimate') +
+      ' before switching? Discard removes your working copy.';
+    dialog.onclose = () => {
+      if (dialog.returnValue === 'discard') proceed();
+      if (dialog.returnValue === 'save') {
+        if (editingItemId || $('item-search').value.trim()) {
+          window.BidderWorkspace.select('estimate');
+          closeModal();
+          showToast('Finish or cancel the pending line item before saving.');
+          $('item-search').focus();
+          return;
+        }
+        if (saveCurrentEstimate(false, state.saveName || state.projectName || 'Untitled Estimate')) proceed();
+      }
+    };
+    dialog.showModal();
+  }
+
+  function newEstimate() {
+    guardChanges(() => replaceEstimate(P.createDefaultState(appSettings), 'Unsaved draft'));
+  }
+
+  function applyTemplate(template) {
+    guardChanges(() => {
+      replaceEstimate(P.normalizeEstimateState(template, appSettings), 'New from template');
+      markDirty();
+    });
+  }
+
+  function revise() {
+    if (editingItemId || $('item-search').value.trim()) {
+      window.BidderWorkspace.select('estimate');
+      $('item-search').focus();
+      return showToast('Finish or cancel the pending item before creating a revision.');
+    }
+    const list = getSavedEstimates();
+    const original = list.some(x => x.id === state.id && !x.trashed)
+      ? state : {...state, id:uid()};
+    const previous = original === state ? list : window.BidderRecords.upsert(
+      list, original, state.projectName || 'Estimate', original.id);
+    const versions = window.BidderRecords.revision(previous, original, uid());
+    if (!persistSavedEstimates(versions, true)) return;
+    const next = versions[0];
+    replaceEstimate(next, 'Saved ' + next.saveName);
+    window.BidderWorkspace.select('proposal');
+    showToast('Saved a new revision. The previous version is unchanged.');
+  }
+
+  function openModal(modalId) {
+    $('modal-overlay').classList.remove('modal-hidden');
+    document.querySelectorAll('#modal-overlay .modal').forEach((m) => {
+      m.style.display = m.id === modalId ? (m.id === 'settings-modal' ? 'grid' : m.id === 'preview-modal' ? 'flex' : 'block') : 'none';
+    });
+  }
+
+  function closeModal() {
+    $('modal-overlay').classList.add('modal-hidden');
+    document.querySelectorAll('#modal-overlay .modal').forEach((m) => {
+      m.style.display = 'none';
+    });
+  }
+
+  function openSaveModal() {
+    $('save-name').value = state.saveName || state.projectName || `Estimate — ${P.formatUSDate(state.estimateDate)}`;
+    const archived = activeEstimates().some(x => x.id === state.id && x.archived);
+    $('modal-save-confirm').textContent = archived ? 'Save revision' : 'Save';
+    $('modal-save-as-new').style.display = state.id ? 'inline-flex' : 'none';
+    renderSavedList();
+    openModal('save-modal');
+  }
+
+  function saveCurrentEstimate(asNew, nameOverride) {
+    const name = nameOverride || $('save-name').value.trim() || state.projectName || 'Untitled Estimate';
+    const list = getSavedEstimates();
+    const existing = list.find(x => x.id === state.id && !x.trashed);
+    if (existing?.archived && !asNew) {
+      revise();
+      return state.id !== existing.id;
+    }
+    const id = asNew || !existing ? uid() : existing.id;
+    const proposal = asNew
+      ? {...state.proposal, number:window.BidderProposal.nextNumber(list), revision:1}
+      : state.proposal;
+    const next = window.BidderRecords.upsert(list, {...state, proposal}, name, id);
+    if (!persistSavedEstimates(next, true)) return false;
+    state.id = id;
+    state.proposal = proposal;
+    state.saveName = name;
+    window.BidderProposal.sync();
+    dirty = false;
+    draft?.clear();
+    lastSavedLabel = 'Saved ' + new Date().toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'});
+    $('sb-saved').textContent = lastSavedLabel;
+    closeModal();
+    showToast('Saved “' + name + '”');
+    return true;
+  }
+
+  function renderSavedList() {
+    const list = activeEstimates();
+    const el = $('saved-estimates');
+    if (!list.length) {
+      el.innerHTML = '<div class="muted-label">No saved estimates yet.</div>';
+      return;
+    }
+    el.innerHTML = list
+      .map((s) => {
+        const norm = P.normalizeEstimateState(s, appSettings);
+        const total = P.computeEstimate(norm).grandTotal;
+        const label = norm.saveName || norm.projectName || 'Untitled';
+        return `
+        <div class="save-item">
+          <div>
+            <strong>${P.escapeHtml(label)}${s.archived ? " · Previous revision" : ""}</strong>
+            <div class="save-item-meta">${P.escapeHtml(P.formatUSDate(norm.estimateDate))} · ${P.formatCurrency(total)}</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-save" data-id="${P.escapeAttr(s.id)}" title="Move to Trash">Trash</button>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function openLoadModal() {
+    const all = getSavedEstimates();
+    const list = all.filter(x => !x.trashed);
+    const el = $('load-estimates');
+    if (!list.length) {
+      el.innerHTML = '<div class="muted-label">No saved estimates found.</div>';
+    } else {
+      el.innerHTML = list
+        .map((s) => {
+          const norm = P.normalizeEstimateState(s, appSettings);
+          const total = P.computeEstimate(norm).grandTotal;
+          const label = norm.saveName || norm.projectName || 'Untitled';
+          return `
+          <div class="save-item">
+            <div>
+              <strong>${P.escapeHtml(label)}${s.archived ? " · Previous revision" : ""}</strong>
+              <div class="save-item-meta">${P.escapeHtml(norm.customerName || 'No client')} · ${P.escapeHtml(P.formatUSDate(norm.estimateDate))} · ${P.formatCurrency(total)}</div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-sm btn-primary" data-action="load-save" data-id="${P.escapeAttr(s.id)}">Load</button>
+              <button type="button" class="btn btn-sm btn-danger-ghost" data-action="delete-save" data-id="${P.escapeAttr(s.id)}" title="Move to Trash">Trash</button>
+            </div>
+          </div>`;
+        })
+        .join('');
+    }
+    const trash = all.filter(x => x.trashed);
+    if (trash.length) {
+      el.insertAdjacentHTML('beforeend', '<details><summary>Trash (' + trash.length + ')</summary>' +
+        trash.map(x => `<div class="save-item">${P.escapeHtml(x.saveName || x.projectName || 'Untitled')}
+          <button type="button" class="btn btn-sm" data-action="restore-save" data-id="${P.escapeAttr(x.id)}">Restore</button></div>`).join('') + '</details>');
+    }
+    openModal('load-modal');
+  }
+
+  function loadEstimateById(id) {
+    guardChanges(() => {
+      const found = activeEstimates().find(s => s.id === id);
+      if (!found) return showToast('Estimate unavailable.');
+      const next = P.normalizeEstimateState(found, appSettings);
+      replaceEstimate(next, 'Loaded ' + (next.saveName || 'estimate'));
+    });
+  }
+
+  function setTrashed(id, trashed) {
+    const list = getSavedEstimates();
+    const entry = list.find(x => x.id === id);
+    if (!entry) return;
+    entry.trashed = trashed;
+    if (!persistSavedEstimates(list)) return;
+    if (trashed && state.id === id) {
+      state.id = null;
+      markDirty();
+    }
+    renderSavedList();
+    if ($('load-modal').style.display !== 'none') openLoadModal();
+    showToast(trashed ? 'Moved to Trash. Restore from Load.' : 'Estimate restored.');
+  }
+
+  async function exportSavesToFile() {
+    const list = getSavedEstimates();
+    const filename = `bidder-backup-${P.getLocalDateISO()}.json`;
+    try {
+      if (storageUnreadable) throw Error('Cannot read saved estimates.');
+      const json = JSON.stringify({ app: 'Bidder', exportedAt: new Date().toISOString(),
+        estimates: list, library: window.BidderLibrary.backup() }, null, 2);
+      const saved = await tauriSaveFile(filename, json, 'application/json');
+      if (saved) showToast('Backup exported.');
+    } catch (err) {
+      showToast('Backup export failed: ' + (err.message || err));
+    }
+  }
+
+  async function triggerImportBackup() {
+    if (typeof isTauri === 'function' && isTauri()) {
+      try {
+        const parsed = await tauriOpenFile();
+        if (parsed) importParsedBackup(parsed);
+      } catch (err) {
+        showToast(err.message || 'Invalid backup file.');
+      }
+    } else {
+      $('file-input-saves').click();
+    }
+  }
+
+  function handleBackupFileInput(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        importParsedBackup(parsed);
+      } catch {
+        showToast('Failed to parse backup JSON.');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function importParsedBackup(parsed) {
+    const incoming = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.estimates) ? parsed.estimates : null;
+    if (!window.BidderRecords.validBackup(incoming)) {
+      showToast('Backup file has an unrecognized structure.');
+      return;
+    }
+    const normalized = incoming.map(raw => ({ ...P.normalizeEstimateState(raw, appSettings), trashed: raw.trashed === true, archived: raw.archived === true }));
+    const existing = getSavedEstimates();
+    const merged = window.BidderRecords.merge(existing, normalized, uid);
+    const added = merged.length - existing.length;
+    if (persistSavedEstimates(merged)) {
+      const ok = window.BidderLibrary.importBackup(parsed.library);
+      showToast(ok ? `Imported ${added} estimate(s). Skipped ${normalized.length - added} matching IDs.` : 'Estimates imported, but library failed.');
+      openLoadModal();
+    }
+  }
+
+  // ── Client HTML Export & Sandboxed Print Preview ──
+
+  function openPrintPreview() {
+    $('preview-audience').value = 'client';
+    refreshPrintPreviewFrame();
+    openModal('preview-modal');
+  }
+
+  function refreshPrintPreviewFrame() {
+    const internal = $('preview-audience').value === 'internal';
+    $('btn-preview-export').textContent = internal ? 'Export internal HTML' : 'Export client HTML';
+    try {
+      $('preview-iframe').srcdoc = window.BidderProposal.render(state, appSettings, internal, P);
+      $('btn-preview-print').disabled = $('btn-preview-export').disabled = false;
+    } catch (err) {
+      $('preview-iframe').srcdoc = '<p style="font:16px system-ui;padding:30px;">'+P.escapeHtml(err.message)+'</p>';
+      $('btn-preview-print').disabled = $('btn-preview-export').disabled = true;
+    }
+  }
+
+  async function exportClientHTML(audience) {
+    // The toolbar also calls this as an event handler. Only a literal true opts in.
+    const internal = audience === true;
+    const slug = (state.projectName.trim() || 'bidder-estimate').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const label = internal ? 'INTERNAL' : 'client';
+    try {
+      const html = window.BidderProposal.render(state, appSettings, internal, P);
+      const filename = `${slug}-${label}-r${state.proposal.revision}-${P.getLocalDateISO()}.html`;
+      const saved = await tauriSaveFile(filename, html, 'text/html');
+      if (saved) showToast(internal ? 'Internal worksheet exported.' : 'Client proposal exported.');
+    } catch (err) {
+      showToast('HTML export failed: ' + (err.message || err));
+    }
+  }
+
+  // ── Obsidian Markdown Export ──
+
+  async function exportToObsidian() {
+    const c = P.computeEstimate(state);
+    const title = state.projectName.trim() || 'Untitled Estimate';
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const lines = [
+      '---',
+      `title: "${P.escapeYaml(title)}"`,
+      `client: "${P.escapeYaml(state.customerName || '')}"`,
+      `date: "${P.escapeYaml(state.estimateDate)}"`,
+      `status: "${P.escapeYaml(state.projectStatus)}"`,
+      `grand_total: ${c.grandTotal.toFixed(2)}`,
+      'tags: [bidder, estimate, construction]',
+      '---',
+      '',
+      `# ${P.escapeMdLine(title)}`,
+      '',
+      `- **Date:** ${P.formatUSDate(state.estimateDate)}`,
+      `- **Client:** ${P.escapeMdLine(state.customerName || '—')}`,
+      `- **Status:** ${P.escapeMdLine(state.projectStatus)}`,
+      '',
+      '## Materials & Line Items',
+      '',
+      '| Category | Item | Qty | Unit | Unit Price | Total |',
+      '| --- | --- | ---: | --- | ---: | ---: |',
+    ];
+
+    for (const item of state.items) {
+      const line = P.computeItemLine(item, state.pricing);
+      lines.push(
+        `| ${P.escapeMd(item.category)} | ${P.escapeMd(item.name)} | ${item.qty} | ${P.escapeMd(item.unit)} | ${P.formatCurrency(item.unitPrice)} | ${P.formatCurrency(line.total)} |`
+      );
+    }
+
+    lines.push('', '## Estimate Summary', '');
+    lines.push('| Line | Amount |', '| --- | ---: |');
+    lines.push(`| Materials Subtotal | ${P.formatCurrency(c.materialsSubtotal)} |`);
+    if (c.markupAmount > 0) lines.push(`| Markup (${state.pricing.markup.rate}%) | ${P.formatCurrency(c.markupAmount)} |`);
+    if (c.wasteAmount > 0) lines.push(`| Waste (${state.pricing.waste.rate}%) | ${P.formatCurrency(c.wasteAmount)} |`);
+    if (c.laborTotal > 0) lines.push(`| Labor (${c.laborHours}h @ ${P.formatCurrency(c.hourlyRate)}/hr) | ${P.formatCurrency(c.laborTotal)} |`);
+    if (c.subsTotal > 0) lines.push(`| Subcontractors | ${P.formatCurrency(c.subsTotal)} |`);
+    if (c.equipTotal > 0) lines.push(`| Equipment | ${P.formatCurrency(c.equipTotal)} |`);
+    if (c.permitsTotal > 0) lines.push(`| Permits & Fees | ${P.formatCurrency(c.permitsTotal)} |`);
+    if (c.overheadAmount > 0) lines.push(`| Overhead (${state.pricing.overhead.rate}%) | ${P.formatCurrency(c.overheadAmount)} |`);
+    if (c.profitAmount > 0) lines.push(`| Profit (${state.pricing.profit.rate}% ${state.pricing.profit.calcMode}) | ${P.formatCurrency(c.profitAmount)} |`);
+    for (const f of c.customFeesBreakdown) {
+      if (f.enabled && f.amount > 0) lines.push(`| ${P.escapeMd(f.label)} | ${P.formatCurrency(f.amount)} |`);
+    }
+    if (c.discountAmount > 0) lines.push(`| Discount | -${P.formatCurrency(c.discountAmount)} |`);
+    if (c.taxAmount > 0) lines.push(`| Sales Tax (${state.pricing.tax.rate}%) | ${P.formatCurrency(c.taxAmount)} |`);
+    if (c.approvedChangeOrdersTotal > 0) lines.push(`| Approved Change Orders | ${P.formatCurrency(c.approvedChangeOrdersTotal)} |`);
+    lines.push(`| **Grand Total** | **${P.formatCurrency(c.grandTotal)}** |`);
+
+    if (state.subcontractors.length) {
+      lines.push('', '## Subcontractors', '', '| Trade | Cost | License |', '| --- | ---: | --- |');
+      for (const s of state.subcontractors) {
+        lines.push(`| ${P.escapeMd(s.name)} | ${P.formatCurrency(s.cost)} | ${P.escapeMd(s.license || '—')} |`);
+      }
+    }
+
+    if (state.codeRefs.length) {
+      lines.push('', '## California Building Code References', '', '| Code | Section | Title | Summary |', '| --- | --- | --- | --- |');
+      for (const r of state.codeRefs) {
+        lines.push(`| ${P.escapeMd(r.code)} | ${P.escapeMd(r.section)} | ${P.escapeMd(r.title)} | ${P.escapeMd(r.summary)} |`);
+      }
+    }
+
+    if (state.projectNotes.trim()) {
+      lines.push('', '## Scope & Notes', '', state.projectNotes.trim());
+    }
+
+    if (state.attachments.length) {
+      lines.push('', '## Attachments', '');
+      for (const a of state.attachments) {
+        if (P.isSafeImageDataUri(a.data)) {
+          lines.push(`![${P.escapeMd(a.name)}](${a.data})`);
         } else {
-          basicCalc.display += action;
+          lines.push(`- ${P.escapeMd(a.name)}`);
         }
       }
     }
-    basicCalc.justEvaluated = false;
-    display.textContent = basicCalc.display;
-    return;
-  }
 
-  // Negate
-  if (action === 'negate') {
-    if (basicCalc.display !== '0') {
-      basicCalc.display = basicCalc.display.startsWith('-')
-        ? basicCalc.display.slice(1)
-        : '-' + basicCalc.display;
-      display.textContent = basicCalc.display;
-    }
-    return;
-  }
-
-  // Percent
-  if (action === 'percent') {
-    const val = parseFloat(basicCalc.display) / 100;
-    basicCalc.display = String(val);
-    basicCalc.resetOnNextDigit = true;
-    display.textContent = val.toLocaleString(undefined, {maximumFractionDigits: 10});
-    return;
-  }
-
-  // Operation (+, -, ×, ÷)
-  if (['add', 'subtract', 'multiply', 'divide'].includes(action)) {
-    const current = parseFloat(basicCalc.display);
-    if (basicCalc.operation && !basicCalc.resetOnNextDigit && !basicCalc.justEvaluated) {
-      // Chain calculation
-      basicCalc.display = String(performCalc(basicCalc.previousValue, current, basicCalc.operation));
-      display.textContent = basicCalc.display;
-    }
-    basicCalc.previousValue = parseFloat(basicCalc.display);
-    basicCalc.operation = action;
-    basicCalc.resetOnNextDigit = true;
-    basicCalc.justEvaluated = false;
-    return;
-  }
-
-  // Equals
-  if (action === 'equals') {
-    const current = parseFloat(basicCalc.display);
-    if (basicCalc.operation && basicCalc.previousValue !== null) {
-      const result = performCalc(basicCalc.previousValue, current, basicCalc.operation);
-      basicCalc.display = String(result);
-      basicCalc.resetOnNextDigit = true;
-      basicCalc.justEvaluated = true;
-      display.textContent = result.toLocaleString(undefined, {maximumFractionDigits: 10});
-    }
-    return;
-  }
-}
-
-function performCalc(a, b, op) {
-  switch (op) {
-    case 'add': return a + b;
-    case 'subtract': return a - b;
-    case 'multiply': return a * b;
-    case 'divide': return b !== 0 ? a / b : 0;
-    default: return b;
-  }
-}
-
-function initBasicCalc() {
-  const container = document.querySelector('.basic-calc-buttons');
-  if (!container) { console.warn('initBasicCalc: container .basic-calc-buttons not found'); return; }
-  console.log('[EstimateEngine] initBasicCalc: binding click delegation');
-  // Use event delegation — one listener for all calc buttons
-  container.addEventListener('click', (e) => {
-    const btn = e.target.closest('.calc-btn');
-    console.log('[Calc] click on container, target:', e.target, 'btn:', btn, 'action:', btn?.dataset?.action);
-    if (btn && btn.dataset.action) {
-      e.preventDefault();
-      basicCalcInput(btn.dataset.action);
-    }
-  });
-  // Keyboard support for the basic calculator
-  const keyMap = {
-    '0': '0', '1': '1', '2': '2', '3': '3', '4': '4',
-    '5': '5', '6': '6', '7': '7', '8': '8', '9': '9',
-    '.': 'decimal', ',': 'decimal',
-    '+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide',
-    'Enter': 'equals', '=': 'equals',
-    'Escape': 'ac', 'Delete': 'ac', 'Backspace': 'c',
-    '%': 'percent',
-  };
-  document.addEventListener('keydown', (e) => {
-    // Only handle calc keys when the basic calc pane is visible
-    const basicPane = document.getElementById('calc-basic');
-    if (!basicPane || basicPane.style.display === 'none') return;
-    // Don't hijack typing in input fields
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-    const action = keyMap[e.key];
-    if (action) {
-      e.preventDefault();
-      basicCalcInput(action);
-    }
-  });
-}
-
-/* ── Tab Switching ── */
-
-function switchCalcTab(name) {
-  document.querySelectorAll('.calc-pane').forEach(p => p.style.display = 'none');
-  document.querySelectorAll('.calc-tab').forEach(t => t.classList.remove('active'));
-  const pane = document.getElementById(`calc-${name}`);
-  if (pane) pane.style.display = 'block';
-  const tab = document.querySelector(`.calc-tab[data-calc="${name}"]`);
-  if (tab) tab.classList.add('active');
-  if (name !== 'basic') updateCalc(name);
-}
-
-/* ── Quick Construction Calculators ── */
-
-function updateCalc(type) {
-  switch (type) {
-    case 'drywall': {
-      const w = parseFloat(document.getElementById('calc-dw-width').value) || 0;
-      const l = parseFloat(document.getElementById('calc-dw-length').value) || 0;
-      const h = parseFloat(document.getElementById('calc-dw-height').value) || 0;
-      const sheetSize = parseFloat(document.getElementById('calc-dw-sheet').value) || 32;
-      const waste = parseFloat(document.getElementById('calc-dw-waste').value) || 10;
-      const doors = parseFloat(document.getElementById('calc-dw-doors').value) || 0;
-
-      const wallArea = 2 * (w + l) * h;
-      const ceilingArea = w * l;
-      const openings = doors * 20;
-      const totalArea = (wallArea + ceilingArea - openings) * (1 + waste / 100);
-      const sheets = Math.ceil(totalArea / sheetSize);
-      const cost = sheets * 15.98;
-
-      document.getElementById('calc-dw-result').innerHTML =
-        `Sheets needed: <strong>${sheets}</strong> | Total cost: <strong>$${cost.toFixed(2)}</strong>`;
-      break;
-    }
-    case 'concrete': {
-      const cl = parseFloat(document.getElementById('calc-con-length').value) || 0;
-      const cw = parseFloat(document.getElementById('calc-con-width').value) || 0;
-      const cd = parseFloat(document.getElementById('calc-con-depth').value) || 0;
-      const cubicFeet = cl * cw * (cd / 12);
-      const cubicYards = cubicFeet / 27;
-      const bags80 = Math.ceil(cubicYards * 45);
-      const cost = cubicYards * 150;
-
-      document.getElementById('calc-con-result').innerHTML =
-        `Cubic yards: <strong>${cubicYards.toFixed(2)}</strong> | 80lb bags: <strong>${bags80}</strong> | Total: <strong>$${cost.toFixed(2)}</strong>`;
-      break;
-    }
-    case 'lumber': {
-      const ll = parseFloat(document.getElementById('calc-lum-length').value) || 0;
-      const spacing = parseInt(document.getElementById('calc-lum-spacing').value) || 16;
-      const walls = parseInt(document.getElementById('calc-lum-walls').value) || 1;
-      const studs = Math.ceil((ll * 12 / spacing) + 1) * walls;
-      const plates = Math.ceil((ll * 3 / 8) * walls);
-      const cost = (studs + plates) * 4.98;
-
-      document.getElementById('calc-lum-result').innerHTML =
-        `Studs: <strong>${studs}</strong> | Plates: <strong>${plates}</strong> | Total cost: <strong>$${cost.toFixed(2)}</strong>`;
-      break;
-    }
-    case 'paint': {
-      const pw = parseFloat(document.getElementById('calc-pt-width').value) || 0;
-      const pl = parseFloat(document.getElementById('calc-pt-length').value) || 0;
-      const ph = parseFloat(document.getElementById('calc-pt-height').value) || 0;
-      const windows = parseFloat(document.getElementById('calc-pt-windows').value) || 0;
-      const doors = parseFloat(document.getElementById('calc-pt-doors').value) || 0;
-      const coats = parseInt(document.getElementById('calc-pt-coats').value) || 2;
-
-      const wallArea = 2 * (pw + pl) * ph;
-      const ceilingArea = pw * pl;
-      const subtract = (windows * 15) + (doors * 20);
-      const totalArea = (wallArea + ceilingArea - subtract) * coats;
-      const gallons = Math.ceil(totalArea / 350);
-      const cost = gallons * 32.98;
-
-      document.getElementById('calc-pt-result').innerHTML =
-        `Gallons needed: <strong>${gallons}</strong> | Total cost: <strong>$${cost.toFixed(2)}</strong>`;
-      break;
-    }
-    case 'flooring': {
-      const fw = parseFloat(document.getElementById('calc-fl-width').value) || 0;
-      const fl = parseFloat(document.getElementById('calc-fl-length').value) || 0;
-      const fwaste = parseFloat(document.getElementById('calc-fl-waste').value) || 10;
-      const fprice = parseFloat(document.getElementById('calc-fl-price').value) || 0;
-
-      const sqft = fw * fl * (1 + fwaste / 100);
-      const cost = sqft * fprice;
-
-      document.getElementById('calc-fl-result').innerHTML =
-        `Total sq ft: <strong>${sqft.toFixed(1)}</strong> | Material cost: <strong>$${cost.toFixed(2)}</strong>`;
-      break;
+    lines.push('', `> Exported from Bidder on ${P.formatUSTimestamp(new Date())}`);
+    try {
+      const saved = await tauriSaveFile(`${slug}-${P.getLocalDateISO()}.md`, lines.join('\n'), 'text/markdown');
+      if (saved) showToast('Obsidian Markdown exported.');
+    } catch (err) {
+      showToast('Obsidian export failed: ' + (err.message || err));
     }
   }
-}
 
-function addCalcResultToEstimate(type) {
-  switch (type) {
-    case 'drywall': {
-      const sheets = parseInt(document.getElementById('calc-dw-result').textContent.match(/[\d.]+/)[0]);
-      addItem('Drywall Sheets (calc)', 'Sheathing & Panels', sheets, 15.98, 'sheet');
-      break;
-    }
-    case 'concrete': {
-      const match = document.getElementById('calc-con-result').textContent.match(/([\d.]+)/g);
-      if (match) {
-        const yards = parseFloat(match[0]);
-        addItem('Concrete (calc)', 'Concrete & Masonry', yards, 150, 'cu yd');
+  // ── Settings Modal & Swatches ──
+
+  function openSettingsModal() {
+    $('set-default-rate').value = appSettings.defaultHourlyRate;
+    $('set-default-markup').value = appSettings.defaultMarkupRate;
+    $('set-default-waste').value = appSettings.defaultWasteRate;
+    $('set-default-tax').value = appSettings.defaultTaxRate;
+    $('set-default-profit').value = appSettings.defaultProfitRate;
+    $('set-company-name').value = appSettings.companyName || '';
+    $('set-company-phone').value = appSettings.companyPhone || '';
+    $('set-company-email').value = appSettings.companyEmail || '';
+    $('set-canvas-mode').value = appSettings.canvasMode || 'subtle';
+    renderThemeSwatches();
+    openModal('settings-modal');
+  }
+
+  function renderThemeSwatches() {
+    const current = document.documentElement.getAttribute('data-theme') || 'eldritch';
+    const buildGrid = (group, containerId) => {
+      const container = $(containerId);
+      if (!container) return;
+      container.innerHTML = '';
+      for (const t of THEMES.filter((x) => x.group === group)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `theme-swatch-card ${t.id === current ? 'active' : ''}`;
+        btn.innerHTML = `
+          <div class="swatch-preview" style="background:${t.bg};">
+            <span style="width:28px;height:10px;border-radius:2px;background:${t.surface};"></span>
+            <span class="swatch-dots">
+              <span style="background:${t.accent};"></span>
+              <span style="background:${t.sec};"></span>
+            </span>
+          </div>
+          <span class="swatch-name">${P.escapeHtml(t.name)}</span>
+        `;
+        btn.addEventListener('click', () => applyTheme(t.id, true));
+        container.appendChild(btn);
       }
-      break;
-    }
-    case 'lumber': {
-      const match = document.getElementById('calc-lum-result').textContent.match(/([\d.]+)/g);
-      if (match) {
-        const studs = parseInt(match[0]);
-        addItem('2x4x8 Studs (calc)', 'Lumber & Framing', studs, 4.98, 'ea');
-      }
-      break;
-    }
-    case 'paint': {
-      const match = document.getElementById('calc-pt-result').textContent.match(/([\d.]+)/g);
-      if (match) {
-        const gallons = parseInt(match[0]);
-        addItem('Interior Paint (calc)', 'Paint & Finishes', gallons, 32.98, 'gal');
-      }
-      break;
-    }
-    case 'flooring': {
-      const match = document.getElementById('calc-fl-result').textContent.match(/([\d.]+)/g);
-      const name = document.getElementById('calc-fl-name').value.trim() || 'Flooring Material';
-      const price = parseFloat(document.getElementById('calc-fl-price').value) || 3.99;
-      if (match) {
-        const sqft = parseFloat(match[0]);
-        addItem(`${name} (calc)`, 'Flooring', sqft, price, 'sqft');
-      }
-      break;
-    }
+    };
+    buildGrid('dark', 'theme-grid-dark');
+    buildGrid('light', 'theme-grid-light');
   }
-}
 
-/* ════════════════════════════════════════════════════════════════
-   NEW ESTIMATE
-   ════════════════════════════════════════════════════════════════ */
-
-function newEstimate() {
-  if (editingItemId) cancelEdit();
-  if (state.items.length > 0 || state.subcontractors.length > 0) {
-    if (!confirm('Start a new estimate? Unsaved changes will be lost.')) return;
+  function openCustomFeeModal() {
+    $('cf-label').value = '';
+    $('cf-type').value = 'fixed';
+    $('cf-value').value = '0';
+    $('cf-applies-wrap').style.display = 'none';
+    openModal('custom-fee-modal');
+    setTimeout(() => $('cf-label').focus(), 20);
   }
-  state = {
-    id: null,
-    projectName: '',
-    customerName: '',
-    customerEmail: '',
-    customerPhone: '',
-    customerAddress: '',
-    date: new Date().toISOString().slice(0, 10),
-    notes: '',
-    items: [],
-    subcontractors: [],
-    equipment: [],
-    permits: [],
-    markupPercent: 10,
-    wastePercent: 10,
-    laborHours: 0,
-    hourlyRate: 75,
-    overheadPercent: 0,
-    profitPercent: 20,
-    discountPercent: 0,
-    taxEnabled: false,
-    taxPercent: 7,
-    advancedMode: state.advancedMode,
-    ...DEFAULT_STATE_EXTRA,
-    changeOrders: [],
-  };
-  syncStateToUI();
-  showToast('New estimate started.', 'info');
-}
 
-/* ════════════════════════════════════════════════════════════════
-   UTILITIES
-   ════════════════════════════════════════════════════════════════ */
+  // ── ⌘K Command Palette ──
 
-function escapeHtml(str) {
-  if (str == null) return '';
-  const d = document.createElement('div');
-  d.textContent = str;
-  return d.innerHTML;
-}
+  function openCommandPalette() {
+    $('palette-input').value = '';
+    paletteActiveIndex = 0;
+    renderPaletteResults('');
+    openModal('palette-modal');
+    setTimeout(() => $('palette-input').focus(), 20);
+  }
 
-function escapeAttr(str) {
-  if (str == null) return '';
-  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
+  function renderPaletteResults(query) {
+    const container = $('palette-results');
+    const q = query.trim().toLowerCase();
+    const entries = [];
 
-/* ════════════════════════════════════════════════════════════════
-   INIT
-   ════════════════════════════════════════════════════════════════ */
-
-async function init() {
-  console.log('[EstimateEngine] init() started');
-  try { cacheDom(); } catch(e) { console.warn('[Init] cacheDom:', e); }
-  try { await Promise.all([loadMaterials(), loadCaCodes()]); } catch(e) { console.warn('[Init] loadData:', e); }
-  try { setupAutocomplete(); } catch(e) { console.warn('[Init] autocomplete:', e); }
-  try { setupCodeSearch(); } catch(e) { console.warn('[Init] codeSearch:', e); }
-  try { bindEvents(); } catch(e) { console.warn('[Init] bindEvents:', e); }
-  try { syncStateToUI(); } catch(e) { console.warn('[Init] syncStateToUI:', e); }
-  console.log('[EstimateEngine] init core ready, starting calculator+themes');
-  try { initBasicCalc(); } catch(e) { console.warn('[Init] basicCalc:', e); }
-  try { initThemePicker(); } catch(e) { console.warn('[Init] themePicker:', e); }
-  // Run initial calc updates so tabs show values right away
-  try { updateCalc('drywall'); } catch(e) {}
-  try { updateCalc('concrete'); } catch(e) {}
-  try { updateCalc('lumber'); } catch(e) {}
-  try { updateCalc('paint'); } catch(e) {}
-  try { updateCalc('flooring'); } catch(e) {}
-  // Start particle background
-  try { particleBg = new ParticleBackground('bg-canvas'); } catch(e) { console.warn('[Init] background:', e); }
-  showToast('◈ Estimate Engine ready', 'info');
-  console.log('[EstimateEngine] init() complete');
-}
-
-/* ── Global quit shortcut (frameless window support) ── */
-document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'q' || e.key === 'Q')) {
-    e.preventDefault();
-    // Try Tauri app exit first
-    if (window.__TAURI__ && window.__TAURI__.process) {
-      window.__TAURI__.process.exit(0);
-    } else {
-      window.close();
+    // Actions
+    const actions = [
+      { cat: 'Action', label: 'New Estimate (⌘N)', run: () => { closeModal(); newEstimate(); } },
+      { cat: 'Action', label: 'Save Estimate (⌘S)', run: () => openSaveModal() },
+      { cat: 'Action', label: 'Load Estimate', run: () => openLoadModal() },
+      { cat: 'Action', label: 'Print / PDF Preview (⌘P)', run: () => openPrintPreview() },
+      { cat: 'Action', label: 'Export Client HTML (⌘⇧E)', run: () => { closeModal(); exportClientHTML(); } },
+      { cat: 'Action', label: 'Export Obsidian Markdown', run: () => { closeModal(); exportToObsidian(); } },
+      { cat: 'Action', label: 'Toggle Simple / Advanced Mode', run: () => { closeModal(); setMode(!state.advancedMode); } },
+      { cat: 'Action', label: 'Open Settings (⌘,)', run: () => openSettingsModal() },
+    ];
+    for (const a of actions) {
+      if (!q || a.label.toLowerCase().includes(q)) entries.push(a);
     }
-  }
-});
 
-// Start on DOMContentLoaded; also fallback if script loads after DOM is ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', safeInit);
-} else {
-  safeInit();
-}
+    // Themes
+    for (const t of THEMES) {
+      const label = `Theme: ${t.name}`;
+      if (!q || label.toLowerCase().includes(q)) {
+        entries.push({ cat: 'Theme', label, run: () => { applyTheme(t.id, true); closeModal(); } });
+      }
+    }
+
+    // Materials (when searching or top few)
+    if (q) {
+      materialsData
+        .filter((m) => (m.name || '').toLowerCase().includes(q) || (m.category || '').toLowerCase().includes(q))
+        .slice(0, 8)
+        .forEach((m) => {
+          entries.push({
+            cat: 'Add Material',
+            label: `${m.name} (${P.formatCurrency(m.price)} / ${m.unit || 'ea'})`,
+            run: () => {
+              state.items.push({
+                id: `it-${Date.now().toString(36)}`,
+                category: m.category || 'General',
+                name: m.name,
+                qty: 1,
+                unitPrice: Number(m.price || 0),
+                unit: m.unit || 'ea',
+                laborCategory: 'general',
+                markup: null,
+                waste: null,
+                includesWaste: false,
+              });
+              renderItems();
+              renderSummary();
+              markDirty();
+              closeModal();
+              showToast(`Added ${m.name}`);
+            },
+          });
+        });
+
+      caCodesData
+        .filter((c) => (c.code + ' ' + c.section + ' ' + c.title).toLowerCase().includes(q))
+        .slice(0, 5)
+        .forEach((c) => {
+          entries.push({
+            cat: 'CA Code',
+            label: `${c.code} ${c.section} — ${c.title}`,
+            run: () => {
+              attachCodeRef(c.code, c.section);
+              closeModal();
+            },
+          });
+        });
+    }
+
+    container.innerHTML = '';
+    if (!entries.length) {
+      container.innerHTML = '<div class="muted-label" style="padding:10px;">No matching commands, materials, or codes.</div>';
+      return;
+    }
+
+    entries.slice(0, 16).forEach((entry, i) => {
+      const div = document.createElement('div');
+      div.className = `palette-item ${i === paletteActiveIndex ? 'active' : ''}`;
+      div.innerHTML = `<span>${P.escapeHtml(entry.label)}</span><span class="palette-item-cat">${P.escapeHtml(entry.cat)}</span>`;
+      div._run = entry.run;
+      container.appendChild(div);
+    });
+  }
+
+  // ── Helpers ──
+
+  function markDirty() {
+    dirty = true;
+    $('sb-saved').textContent = draft ? 'Unsaved changes' : 'Recovery unavailable · Save manually';
+    draft?.schedule(state);
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    let toast = document.querySelector('.toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'toast';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.style.display = 'none';
+    }, 2800);
+  }
+})();

@@ -1,0 +1,22 @@
+#proposal-card .form-group, #proposal-photos, .proposal-group p, .proposal-checks {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+#proposal-photos { margin: 10px 0; }
+.proposal-checks, .proposal-line, .proposal-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 9px 0;
+}
+.proposal-checks label { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.proposal-group { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
+.proposal-group h3 { font-size: 14px; font-weight: 600; }
+.proposal-group p { margin: 4px 0; }
+.proposal-group output { color: var(--accent); font-size: 13px; font-variant-numeric: tabular-nums; }
+.proposal-group output.over { color: var(--danger, #ed765e); }
+.proposal-line span, .proposal-entry input[type=text] { flex: 1 1 130px; overflow-wrap: anywhere; }
+.proposal-entry input[type=number] { flex: 0 1 125px; }
+#preview-audience { width: auto; }
