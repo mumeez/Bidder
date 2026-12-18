@@ -2041,89 +2041,11 @@
   // ── Obsidian Markdown Export ──
 
   async function exportToObsidian() {
-    const c = P.computeEstimate(state);
     const title = state.projectName.trim() || 'Untitled Estimate';
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const lines = [
-      '---',
-      `title: "${P.escapeYaml(title)}"`,
-      `client: "${P.escapeYaml(state.customerName || '')}"`,
-      `date: "${P.escapeYaml(state.estimateDate)}"`,
-      `status: "${P.escapeYaml(state.projectStatus)}"`,
-      `grand_total: ${c.grandTotal.toFixed(2)}`,
-      'tags: [bidder, estimate, construction]',
-      '---',
-      '',
-      `# ${P.escapeMdLine(title)}`,
-      '',
-      `- **Date:** ${P.formatUSDate(state.estimateDate)}`,
-      `- **Client:** ${P.escapeMdLine(state.customerName || '—')}`,
-      `- **Status:** ${P.escapeMdLine(state.projectStatus)}`,
-      '',
-      '## Materials & Line Items',
-      '',
-      '| Category | Item | Qty | Unit | Unit Price | Total |',
-      '| --- | --- | ---: | --- | ---: | ---: |',
-    ];
-
-    for (const item of state.items) {
-      const line = P.computeItemLine(item, state.pricing);
-      lines.push(
-        `| ${P.escapeMd(item.category)} | ${P.escapeMd(item.name)} | ${item.qty} | ${P.escapeMd(item.unit)} | ${P.formatCurrency(item.unitPrice)} | ${P.formatCurrency(line.total)} |`
-      );
-    }
-
-    lines.push('', '## Estimate Summary', '');
-    lines.push('| Line | Amount |', '| --- | ---: |');
-    lines.push(`| Materials Subtotal | ${P.formatCurrency(c.materialsSubtotal)} |`);
-    if (c.markupAmount > 0) lines.push(`| Markup (${state.pricing.markup.rate}%) | ${P.formatCurrency(c.markupAmount)} |`);
-    if (c.wasteAmount > 0) lines.push(`| Waste (${state.pricing.waste.rate}%) | ${P.formatCurrency(c.wasteAmount)} |`);
-    if (c.laborTotal > 0) lines.push(`| Labor (${c.laborHours}h @ ${P.formatCurrency(c.hourlyRate)}/hr) | ${P.formatCurrency(c.laborTotal)} |`);
-    if (c.subsTotal > 0) lines.push(`| Subcontractors | ${P.formatCurrency(c.subsTotal)} |`);
-    if (c.equipTotal > 0) lines.push(`| Equipment | ${P.formatCurrency(c.equipTotal)} |`);
-    if (c.permitsTotal > 0) lines.push(`| Permits & Fees | ${P.formatCurrency(c.permitsTotal)} |`);
-    if (c.overheadAmount > 0) lines.push(`| Overhead (${state.pricing.overhead.rate}%) | ${P.formatCurrency(c.overheadAmount)} |`);
-    if (c.profitAmount > 0) lines.push(`| Profit (${state.pricing.profit.rate}% ${state.pricing.profit.calcMode}) | ${P.formatCurrency(c.profitAmount)} |`);
-    for (const f of c.customFeesBreakdown) {
-      if (f.enabled && f.amount > 0) lines.push(`| ${P.escapeMd(f.label)} | ${P.formatCurrency(f.amount)} |`);
-    }
-    if (c.discountAmount > 0) lines.push(`| Discount | -${P.formatCurrency(c.discountAmount)} |`);
-    if (c.taxAmount > 0) lines.push(`| Sales Tax (${state.pricing.tax.rate}%) | ${P.formatCurrency(c.taxAmount)} |`);
-    if (c.approvedChangeOrdersTotal > 0) lines.push(`| Approved Change Orders | ${P.formatCurrency(c.approvedChangeOrdersTotal)} |`);
-    lines.push(`| **Grand Total** | **${P.formatCurrency(c.grandTotal)}** |`);
-
-    if (state.subcontractors.length) {
-      lines.push('', '## Subcontractors', '', '| Trade | Cost | License |', '| --- | ---: | --- |');
-      for (const s of state.subcontractors) {
-        lines.push(`| ${P.escapeMd(s.name)} | ${P.formatCurrency(s.cost)} | ${P.escapeMd(s.license || '—')} |`);
-      }
-    }
-
-    if (state.codeRefs.length) {
-      lines.push('', '## California Building Code References', '', '| Code | Section | Title | Summary |', '| --- | --- | --- | --- |');
-      for (const r of state.codeRefs) {
-        lines.push(`| ${P.escapeMd(r.code)} | ${P.escapeMd(r.section)} | ${P.escapeMd(r.title)} | ${P.escapeMd(r.summary)} |`);
-      }
-    }
-
-    if (state.projectNotes.trim()) {
-      lines.push('', '## Scope & Notes', '', state.projectNotes.trim());
-    }
-
-    if (state.attachments.length) {
-      lines.push('', '## Attachments', '');
-      for (const a of state.attachments) {
-        if (P.isSafeImageDataUri(a.data)) {
-          lines.push(`![${P.escapeMd(a.name)}](${a.data})`);
-        } else {
-          lines.push(`- ${P.escapeMd(a.name)}`);
-        }
-      }
-    }
-
-    lines.push('', `> Exported from Bidder on ${P.formatUSTimestamp(new Date())}`);
+    const md = window.BidderProposal.renderMarkdown(state, P);
     try {
-      const saved = await tauriSaveFile(`${slug}-${P.getLocalDateISO()}.md`, lines.join('\n'), 'text/markdown');
+      const saved = await tauriSaveFile(`${slug}-r${state.proposal.revision}-${P.getLocalDateISO()}.md`, md, 'text/markdown');
       if (saved) showToast('Obsidian Markdown exported.');
     } catch (err) {
       showToast('Obsidian export failed: ' + (err.message || err));

@@ -151,6 +151,134 @@ ${p.footer ? '<footer>Prepared with Bidder</footer>' : ''}
 </body></html>`;
   }
 
+  function renderMarkdown(state, P) {
+    const p = normalize(state.proposal);
+    const c = P.computeEstimate(state);
+    const money = P.formatCurrency;
+    const title = (state.projectName || '').trim() || 'Untitled Estimate';
+    const balance = cents(c.grandTotal) - sum(p.payments);
+
+    const lines = [
+      '---',
+      `title: "${P.escapeYaml(title)}"`,
+      ...(p.number ? [`estimate_number: "${P.escapeYaml(p.number)}"`] : []),
+      `revision: ${p.revision}`,
+      `client: "${P.escapeYaml(state.customerName || '')}"`,
+      `date: "${P.escapeYaml(state.estimateDate)}"`,
+      ...(p.validUntil ? [`valid_until: "${P.escapeYaml(p.validUntil)}"`] : []),
+      `status: "${P.escapeYaml(state.projectStatus)}"`,
+      `grand_total: ${c.grandTotal.toFixed(2)}`,
+      'tags: [bidder, estimate, construction]',
+      '---',
+      '',
+      `# ${P.escapeMdLine(title)}`,
+      '',
+      `- **Estimate:** ${p.number ? '#' + P.escapeMdLine(p.number) + ' · ' : ''}Rev ${p.revision}`,
+      `- **Date:** ${P.formatUSDate(state.estimateDate)}`,
+      ...(p.validUntil ? [`- **Valid Through:** ${P.formatUSDate(p.validUntil)}`] : []),
+      `- **Client:** ${P.escapeMdLine(state.customerName || '—')}`,
+      `- **Status:** ${P.escapeMdLine(state.projectStatus)}`,
+      '',
+      '## Materials & Line Items',
+      '',
+      '| Room | Category | Item | Qty | Unit | Unit Price | Total |',
+      '| --- | --- | --- | ---: | --- | ---: | ---: |',
+    ];
+
+    for (const item of state.items || []) {
+      const line = P.computeItemLine(item, state.pricing);
+      lines.push(
+        `| ${P.escapeMd(item.room || '—')} | ${P.escapeMd(item.category)} | ${P.escapeMd(item.name)} | ${item.qty} | ${P.escapeMd(item.unit)} | ${money(item.unitPrice)} | ${money(line.total)} |`
+      );
+    }
+
+    lines.push('', '## Estimate Summary', '', '| Line | Amount |', '| --- | ---: |');
+    lines.push(`| Materials Subtotal | ${money(c.materialsSubtotal)} |`);
+    if (c.markupAmount > 0) lines.push(`| Markup (${state.pricing.markup.rate}%) | ${money(c.markupAmount)} |`);
+    if (c.wasteAmount > 0) lines.push(`| Waste (${state.pricing.waste.rate}%) | ${money(c.wasteAmount)} |`);
+    if (c.laborTotal > 0) lines.push(`| Labor (${c.laborHours}h @ ${money(c.hourlyRate)}/hr) | ${money(c.laborTotal)} |`);
+    if (c.subsTotal > 0) lines.push(`| Subcontractors | ${money(c.subsTotal)} |`);
+    if (c.equipTotal > 0) lines.push(`| Equipment | ${money(c.equipTotal)} |`);
+    if (c.permitsTotal > 0) lines.push(`| Permits & Fees | ${money(c.permitsTotal)} |`);
+    if (c.overheadAmount > 0) lines.push(`| Overhead (${state.pricing.overhead.rate}%) | ${money(c.overheadAmount)} |`);
+    if (c.profitAmount > 0) lines.push(`| Profit (${state.pricing.profit.rate}% ${state.pricing.profit.calcMode}) | ${money(c.profitAmount)} |`);
+    for (const f of c.customFeesBreakdown) {
+      if (f.enabled && f.amount > 0) lines.push(`| ${P.escapeMd(f.label)} | ${money(f.amount)} |`);
+    }
+    if (c.discountAmount > 0) lines.push(`| Discount | -${money(c.discountAmount)} |`);
+    if (c.taxAmount > 0) lines.push(`| Sales Tax (${state.pricing.tax.rate}%) | ${money(c.taxAmount)} |`);
+    if (c.approvedChangeOrdersTotal > 0) lines.push(`| Approved Change Orders | ${money(c.approvedChangeOrdersTotal)} |`);
+    lines.push(`| **Grand Total** | **${money(c.grandTotal)}** |`);
+
+    if (p.options.length) {
+      lines.push('', '## Optional Upgrades (Excluded from Total)', '', '| Upgrade | Amount |', '| --- | ---: |');
+      for (const opt of p.options) {
+        lines.push(`| ${P.escapeMd(opt.label)} | ${money(opt.amount)} |`);
+      }
+    }
+
+    if (p.payments.length) {
+      lines.push('', '## Payment Schedule', '', '| Milestone | Amount |', '| --- | ---: |');
+      for (const pay of p.payments) {
+        lines.push(`| ${P.escapeMd(pay.label)} | ${money(pay.amount)} |`);
+      }
+      if (balance > 0) {
+        lines.push(`| On completion | ${money(balance / 100)} |`);
+      }
+    }
+
+    if ((state.subcontractors || []).length) {
+      lines.push('', '## Subcontractors', '', '| Trade | Cost | License |', '| --- | ---: | --- |');
+      for (const s of state.subcontractors) {
+        lines.push(`| ${P.escapeMd(s.name)} | ${money(s.cost)} | ${P.escapeMd(s.license || '—')} |`);
+      }
+    }
+
+    if ((state.codeRefs || []).length) {
+      lines.push('', '## California Building Code References', '', '| Code | Section | Title | Summary |', '| --- | --- | --- | --- |');
+      for (const r of state.codeRefs) {
+        lines.push(`| ${P.escapeMd(r.code)} | ${P.escapeMd(r.section)} | ${P.escapeMd(r.title)} | ${P.escapeMd(r.summary)} |`);
+      }
+    }
+
+    if ((state.projectNotes || '').trim()) {
+      lines.push('', '## Scope & Notes', '', state.projectNotes.trim());
+    }
+
+    if (p.terms.trim()) {
+      lines.push('', '## Terms & Exclusions', '', p.terms.trim());
+    }
+
+    if ((state.notes || '').trim()) {
+      lines.push('', '## Private Notes', '', state.notes.trim());
+    }
+
+    if (p.expenses.length) {
+      const budget = costs(state, P);
+      lines.push('', '## Actual Expenses & Variance', '', '| Expense | Amount |', '| --- | ---: |');
+      for (const exp of p.expenses) {
+        lines.push(`| ${P.escapeMd(exp.label)} | ${money(exp.amount)} |`);
+      }
+      lines.push(`| **Direct Cost Budget** | **${money(budget.budget)}** |`);
+      lines.push(`| **Spent** | **${money(budget.actual)}** |`);
+      lines.push(`| **Remaining** | **${budget.variance < 0 ? '-' : ''}${money(Math.abs(budget.variance))}** |`);
+    }
+
+    if ((state.attachments || []).length) {
+      lines.push('', '## Attachments', '');
+      for (const a of state.attachments) {
+        if (P.isSafeImageDataUri(a.data)) {
+          lines.push(`![${P.escapeMd(a.name)}](${a.data})`);
+        } else {
+          lines.push(`- ${P.escapeMd(a.name)}`);
+        }
+      }
+    }
+
+    lines.push('', `> Exported from Bidder on ${P.formatUSTimestamp(new Date())}`);
+    return lines.join('\n');
+  }
+
   let ui, card, P, contacts;
   const fieldNames = {customerName:'customer-name', customerPhone:'customer-phone', customerEmail:'customer-email', customerAddress:'customer-address'};
   const groups = {
@@ -310,7 +438,7 @@ ${p.footer ? '<footer>Prepared with Bidder</footer>' : ''}
     renderEntries();
   }
 
-  const api = {normalize, nextNumber, init, sync, updateTotals, render, costs};
+  const api = {normalize, nextNumber, init, sync, updateTotals, render, renderMarkdown, costs};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.BidderProposal = api;
 })();

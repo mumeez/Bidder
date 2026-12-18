@@ -78,3 +78,24 @@ test('duplicate attachment IDs cannot silently include other photos in a proposa
   assert.equal(new Set(job.attachments.map(x=>x.id)).size,2);
   assert.ok(!proposal.render(job,{},false,P).includes(data));
 });
+
+test('Obsidian Markdown export includes proposal metadata, rooms, upgrades, payments and variance', () => {
+  const state = sample();
+  state.projectName = 'Kitchen "Remodel"\nPhase 1';
+  state.items[0].room = 'Kitchen';
+  state.items[0].category = 'Flooring';
+  state.proposal.validUntil = '2027-01-15';
+  const md = proposal.renderMarkdown(state, P);
+  assert.match(md, /estimate_number: "24A"/);
+  assert.match(md, /revision: 1/);
+  assert.match(md, /valid_until: "2027-01-15"/);
+  assert.match(md, /\| Kitchen \| Flooring \| Oak <b> \|/);
+  assert.match(md, /## Optional Upgrades/);
+  assert.match(md, /\| Upgrade \| \$145\.00 \|/);
+  assert.match(md, /## Payment Schedule/);
+  assert.match(md, /\| Deposit \| \$200\.00 \|/);
+  assert.match(md, /\| On completion \| \$611\.97 \|/);
+  assert.match(md, /## Private Notes/);
+  assert.match(md, /## Actual Expenses & Variance/);
+  assert.match(md, /\| Secret expense \| \$800\.00 \|/);
+});
