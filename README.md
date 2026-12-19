@@ -25,7 +25,7 @@
 - **California Building Code Search** — Search 78 CA building code references (`CRC`, `CBC`, `CALGreen`, `CEBC`, `CPC`, `CMC`, `CEC`) and attach them to your estimate.
 
 ### Proposals, Libraries & Data Safety
-- **Workspace Tabs** — Focused navigation across **Estimate**, **Scope**, **Files**, **Changes**, **Proposal**, and **Library**.
+- **Workspace Tabs** — Focused navigation across **Estimate**, **Scope & notes**, **Files**, **Changes**, **Library**, and **Proposal**.
 - **Personal Library** — Save reusable **Price Book** materials, **Assemblies** (items + scaled labor hours), and **Templates**.
 - **Client Proposal vs. Internal Worksheet** — Branded client quotes with estimate numbers, immutable revisions, validity dates, optional upgrades, payment schedules, acceptance signature, and selected photos—while keeping private notes, unit costs, margins, and actual expense variance strictly inside the watermarked Internal view.
 - **Local Draft Recovery, Trash & Backups** — Automatic working-copy recovery, Save/Discard/Cancel draft protection, soft-delete Trash with restore, full `.json` backup/restore (estimates + library), and **Obsidian Markdown** export.
@@ -42,6 +42,8 @@
 
 ### Run in Browser
 
+Requires **Python 3** (used by `npm run dev` to serve the static app locally).
+
 ```bash
 git clone https://github.com/mumeez/Bidder.git
 cd Bidder
@@ -49,6 +51,8 @@ npm run dev
 ```
 
 Open **http://127.0.0.1:8080** in your browser.
+
+[Project page](https://mumeez.org/bidder) · [Getting started guide](https://mumeez.org/docs#bidder-getting-started)
 
 ### Run Tests
 

@@ -13,16 +13,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mumeez/Estimate-Engine.git"
+    "url": "git+https://github.com/mumeez/Bidder.git"
   },
   "keywords": ["construction", "estimating", "bidder", "tauri"],
   "author": "mumeez",
   "license": "MIT",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/mumeez/Estimate-Engine/issues"
+    "url": "https://github.com/mumeez/Bidder/issues"
   },
-  "homepage": "https://github.com/mumeez/Estimate-Engine#readme",
+  "homepage": "https://mumeez.org/bidder",
   "devDependencies": {
     "@tauri-apps/api": "^2.11.0",
     "@tauri-apps/cli": "^2.11.2"
