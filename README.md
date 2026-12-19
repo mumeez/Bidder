@@ -43,8 +43,8 @@
 ### Run in Browser
 
 ```bash
-git clone https://github.com/mumeez/Estimate-Engine.git
-cd Estimate-Engine
+git clone https://github.com/mumeez/Bidder.git
+cd Bidder
 npm run dev
 ```
 
@@ -73,7 +73,7 @@ On macOS, the built app and installer are output under `src-tauri/target/release
 ## Project Structure
 
 ```text
-Estimate-Engine/
+Bidder/
 ├── index.html             # Application shell, toolbar, status bar, modals
 ├── styles.css             # Diver-aligned design tokens & 8 themes
 ├── app.js                 # Application controller & state orchestration
